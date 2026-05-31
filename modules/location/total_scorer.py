@@ -41,8 +41,16 @@ def calculate_location_score(item_id: int, item_info: dict | None = None) -> dic
     address = item_info.get("address_full") or item_info.get("address_gu") or ""
     sigungu = item_info.get("address_gu") or ""
 
-    coords = geocode(address) or (37.5, 127.0)
+    raw_coords = geocode(address)
+    coords = raw_coords or (37.5, 127.0)
     lat, lng = coords
+
+    # 데이터 출처: 실제 카카오 지오코딩이 일어났는지
+    try:
+        from modules.location._mockutil import use_real_kakao
+        loc_source = "real" if (use_real_kakao() and raw_coords is not None) else "synthetic"
+    except Exception:
+        loc_source = "synthetic"
 
     transit = score_transit(lat, lng)
     school = score_school(lat, lng, address)
@@ -76,8 +84,15 @@ def calculate_location_score(item_id: int, item_info: dict | None = None) -> dic
     conn.commit()
     conn.close()
 
+    try:
+        from core import provenance
+        provenance.mark(item_id, "location", loc_source)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[location] provenance 기록 실패: {e}")
+
     result = {
         "item_id": item_id,
+        "source": loc_source,
         "transit": transit["score"], "school": school["score"],
         "amenity": amenity["score"], "development": development["score"],
         "environment": environment["score"],

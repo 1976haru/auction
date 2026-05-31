@@ -49,6 +49,12 @@ def run_item_analysis(item_id: int, user_profile: dict | None = None) -> dict:
         steps["legal"] = {"rights": len(rights),
                           "senior": senior.get("right_type") if senior else None,
                           "inherit_total": inh["total_inherited"]}
+        # 권리분석은 빈 텍스트 기반 합성(실 등기부 미파싱)
+        try:
+            from core import provenance
+            provenance.mark(item_id, "rights", provenance.SYNTHETIC)
+        except Exception:
+            pass
     except Exception as e:
         errors.append(f"legal: {e}")
 

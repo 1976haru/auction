@@ -115,6 +115,28 @@ inject_mobile_css()
 
 SOURCE_LABELS = {"auction": "경매", "public_sale": "공매"}
 
+_PROV_LAYER_KO = {"price": "시세", "location": "입지", "rights": "권리",
+                  "documents": "문서", "items": "물건"}
+
+
+def _provenance_caption(data_source_map) -> str:
+    """data_source_map(JSON or dict) → '시세 [🧪 합성] · 입지 [✅ 실데이터]' 캡션."""
+    import json as _json
+    m = data_source_map
+    if isinstance(m, str):
+        try:
+            m = _json.loads(m)
+        except Exception:
+            m = {}
+    if not isinstance(m, dict) or not m:
+        return ""
+    parts = []
+    for k, label in _PROV_LAYER_KO.items():
+        if k in m:
+            tag = "✅ 실데이터" if m[k] == "real" else "🧪 합성"
+            parts.append(f"{label} [{tag}]")
+    return " · ".join(parts)
+
 
 def _get_items(limit: int = 500) -> list[dict]:
     conn = get_connection()
@@ -323,11 +345,18 @@ if tab_sel == "통합검색":
             for it in result[:60]:
                 grade = it.get("grade") or "?"
                 color = {"A": "🟢", "B": "🟡", "C": "🟠", "D": "🔴", "X": "⚫"}.get(grade, "⬜")
+                syn = "🧪 " if it.get("is_synthetic") else ""
                 with st.expander(
-                    f"{color} [{grade}] {it.get('address_full','')} · "
+                    f"{syn}{color} [{grade}] {it.get('address_full','')} · "
                     f"점수 {(it.get('score') or 0):.1f} · "
                     f"차익 {int(it.get('profit_estimate') or 0):,}만원"
                 ):
+                    if it.get("is_synthetic"):
+                        st.warning("🧪 데모 데이터 — 시세·입지 등 일부가 합성입니다. "
+                                   "실투자 전 직접 확인하세요.")
+                        _src = _provenance_caption(it.get("data_source_map"))
+                        if _src:
+                            st.caption(_src)
                     cc1, cc2, cc3, cc4 = st.columns(4)
                     cc1.metric("감정가", f"{it.get('appraisal_price', 0):,}만")
                     cc2.metric("최저가", f"{it.get('min_bid_price', 0):,}만")
@@ -542,10 +571,13 @@ elif tab_sel == "오늘의 추천 TOP 5":
     res = st.session_state.get("top5_results")
     if res:
         st.success(f"총 {res['total_found']}건 중 상위 {len(res['results'])}건")
+        if res.get("synthetic_warning"):
+            st.warning(res["synthetic_warning"])
         for i, r in enumerate(res["results"], 1):
             it = r["item"]
+            syn = "🧪 " if it.get("is_synthetic") else ""
             st.markdown(
-                f"**{i}. [{r['grade']}] {it.get('address_full', '미상')}**\n"
+                f"**{i}. {syn}[{r['grade']}] {it.get('address_full', '미상')}**\n"
                 f"- 차익 {r['profit_estimate']:,}만원 / ROI {r['roi_estimate']:.1f}%\n"
                 f"- 위험 {r['risk_level']} {risk_emoji(r['risk_level'])} / 점수 {r['score']:.1f}\n"
                 f"- 매각기일 {it.get('bid_date', '미정')}"
@@ -695,6 +727,8 @@ elif tab_sel == "AI 에이전트 검색":
         with st.spinner("에이전트가 분석 중..."):
             res = recommend(q)
         st.success(f"총 {res['total_found']}건 중 상위 {len(res['results'])}건")
+        if res.get("synthetic_warning"):
+            st.warning(res["synthetic_warning"])
         with st.expander("파싱된 의도 보기"):
             st.json(res["intent"])
         for i, r in enumerate(res["results"], 1):

@@ -1113,13 +1113,25 @@ def _days_left(bid_date: str | None) -> int | None:
     return (d - datetime.now().date()).days
 
 
+def _parse_source_map(raw) -> dict:
+    """items.data_source_map(JSON) → dict. 없으면 빈 dict."""
+    if not raw:
+        return {}
+    try:
+        v = json.loads(raw)
+        return v if isinstance(v, dict) else {}
+    except Exception:
+        return {}
+
+
 def _items_sample(conn: sqlite3.Connection, limit: int = SAMPLE_LIMIT,
                   picks_by_id: dict[int, dict] | None = None) -> list[dict]:
     """모든 분석 데이터를 합쳐서 검색/필터에 쓸 수 있는 형태로 변환."""
     rows = conn.execute(
         """
         SELECT i.id, i.source, i.case_no, i.address_full, i.address_si, i.address_gu,
-               i.item_type, i.appraisal_price, i.min_bid_price, i.fail_count, i.bid_date
+               i.item_type, i.appraisal_price, i.min_bid_price, i.fail_count, i.bid_date,
+               i.is_synthetic, i.data_source_map
         FROM items i
         WHERE i.status='active'
         ORDER BY i.id DESC
@@ -1257,6 +1269,8 @@ def _items_sample(conn: sqlite3.Connection, limit: int = SAMPLE_LIMIT,
             "fail_count": r["fail_count"],
             "bid_date": r["bid_date"],
             "days_left": days_left,
+            "is_synthetic": bool(r["is_synthetic"]) if r["is_synthetic"] is not None else True,
+            "data_source_map": _parse_source_map(r["data_source_map"]),
             "risk_level": risk_level,
             "risk_flags": [{
                 "keyword": fl.get("keyword"),

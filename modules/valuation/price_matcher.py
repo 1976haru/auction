@@ -87,6 +87,16 @@ def match_price(item: dict[str, Any], use_mock: bool | None = None) -> dict:
     type_match = bool(item_type)
     conf, reason = _confidence(summary["transaction_count"], addr_match, type_match)
 
+    # 데이터 출처: 실거래(real molit) 매칭이 실제로 일어났는지.
+    # USE_MOCK_APIS / 키 없음 / 실거래 0건(감정가 폴백) → synthetic
+    if use_mock is True:
+        price_source = "synthetic"
+    elif use_mock is False:
+        price_source = "real" if summary["transaction_count"] > 0 else "synthetic"
+    else:
+        real_possible = (not USE_MOCK_APIS) and bool(PUBLIC_DATA_KEY)
+        price_source = "real" if (real_possible and summary["transaction_count"] > 0) else "synthetic"
+
     # 감정가 거품 감지 (시세 대비 과대평가만 거름. 저평가는 매수자 우호).
     inflation_warning: list[str] = []
     if appraisal_to_market and appraisal_to_market > 1.5:
@@ -123,6 +133,7 @@ def match_price(item: dict[str, Any], use_mock: bool | None = None) -> dict:
         "confidence_reason": reason,
         "address_match": addr_match,
         "type_match": type_match,
+        "source": price_source,
     }
 
 

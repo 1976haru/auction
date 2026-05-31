@@ -42,6 +42,24 @@
 대시보드/브리핑에 `data_source: synthetic` 배지를 노출해 합성 데이터 오인을 방지할 것.
 (PART A A-9 의 "한도 모니터링 메트릭" 과 같은 맥락)
 
+> ✅ **반영 완료 (2026-05-31)** — `core/provenance.py` 신설로 위 권고를 구현했다.
+> - 물건 단위 `items.is_synthetic` + `items.data_source_map` 기록 (레이어별 real/synthetic)
+> - 실데이터 모드에서 폴백 시 `metrics(name='mock_fallback', tags={layer,item_id})` 적재
+>   → `python scripts/show_metrics.py` 가 "⚠️ 실데이터 모드인데 mock 폴백 발생: market_price N건 …" 경고
+> - `run_daily_pipeline --real` 종료 시 출처 요약(완전 실데이터 / 부분 합성 / strict 추천가능) 출력
+> - 대시보드(streamlit + 정적 docs)에 🧪 데모 데이터 배지 + 상세 출처 배너
+> - `REAL_MODE_STRICT=true` 시 합성 물건을 추천에서 제외(`recommendation_agent`)
+>
+> **실측(키 미설정, USE_MOCK_APIS=false, 50건)**:
+> ```
+> ✅ 실데이터 50건 중:
+>    - 완전 실데이터: 0건
+>    - 부분 합성: 50건 (물건·문서·시세 mock)
+>    - 추천 가능(strict): 0건
+> mock_fallback: market_price 50건, items 50건, documents 50건
+> ```
+> (입지(location)는 일별 파이프라인이 입지 스코어링을 돌리지 않아 집계에서 빠짐 — v2 orchestrator `--analyze` 경로에서 기록됨)
+
 ---
 
 ## 3. 물건 코어 필드 — 스키마/단위 정합성 (real 어댑터 vs mock)

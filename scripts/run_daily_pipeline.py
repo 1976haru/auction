@@ -138,6 +138,22 @@ def run_pipeline(use_mock: bool = True, count: int = 100,
         print(f"알림: 발송 {a['sent']}건 / 스킵 {a['skipped']}건 / 실패 {a['failed']}건")
     print(f"파일: {paths}")
     print(f"소요 {elapsed:.2f}초\n")
+
+    # 실데이터 모드: 출처 요약 (조용한 mock 폴백 가시화)
+    if not use_mock:
+        from core import provenance
+        prov = provenance.summarize()
+        layer_ko = {"price": "시세", "location": "입지", "rights": "권리",
+                    "documents": "문서", "items": "물건"}
+        syn_layers = "·".join(layer_ko.get(k, k) for k in prov["by_layer"]) or "없음"
+        print(f"✅ 실데이터 {prov['total']}건 중:")
+        print(f"   - 완전 실데이터: {prov['fully_real']}건")
+        print(f"   - 부분 합성: {prov['partial_synthetic']}건 ({syn_layers} mock)")
+        print(f"   - 추천 가능(strict): {prov['recommendable_strict']}건")
+        if prov["partial_synthetic"]:
+            print("   → API 키 설정 후 재실행 권장 "
+                  "(PUBLIC_DATA_SERVICE_KEY, KAKAO_REST_API_KEY)")
+        summary["provenance"] = prov
     return summary
 
 

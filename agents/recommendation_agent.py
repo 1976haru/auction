@@ -269,6 +269,18 @@ def recommend(user_input: str, n: int | None = None) -> dict:
     rows = conn.execute("SELECT * FROM items WHERE status='active'").fetchall()
     conn.close()
     items = [dict(r) for r in rows]
+
+    # 실데이터 strict 모드: 합성(부분 포함) 물건은 추천에서 제외
+    from core import provenance
+    strict = provenance.strict_enabled()
+    excluded_synthetic = 0
+    if strict:
+        before = len(items)
+        items = [it for it in items if not it.get("is_synthetic")]
+        excluded_synthetic = before - len(items)
+        if excluded_synthetic:
+            log.warning(f"[추천] strict 모드: 합성 물건 {excluded_synthetic}건 제외")
+
     items = _enrich(items)
     items = _filter_by_intent(items, intent, pref)
     items = _sort(items, sort_by)
@@ -295,12 +307,22 @@ def recommend(user_input: str, n: int | None = None) -> dict:
     top = results[:limit]
     _save_results(task_id, top)
 
+    n_synth = sum(1 for r in top if r["item"].get("is_synthetic"))
+    synthetic_warning = (
+        "⚠️ 이 추천은 일부 합성 데이터 기반입니다. 실투자 전 직접 확인하세요."
+        if n_synth else ""
+    )
+
     return {
         "task_id": task_id,
         "intent": intent,
         "preferences": pref,
         "results": top,
         "total_found": len(results),
+        "strict_mode": strict,
+        "excluded_synthetic": excluded_synthetic,
+        "synthetic_count": n_synth,
+        "synthetic_warning": synthetic_warning,
     }
 
 

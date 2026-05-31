@@ -1611,6 +1611,39 @@ function riskKeywordChipsHtml(it) {
   return `<div class="item-risk-kw" aria-label="위험 키워드">${chips}</div>`;
 }
 
+// 합성(데모/ mock 폴백) 데이터 배지 — 실데이터로 오인 방지
+function syntheticBadge(it) {
+  if (!it || !it.is_synthetic) return "";
+  return `<span class="synthetic-pill" title="실거래·입지 등 일부가 합성(데모) 데이터입니다. 실투자 전 직접 확인하세요.">🧪 데모 데이터</span>`;
+}
+
+// 상세 모달 상단 출처 배너 — 분석 영역별 [✅ 실데이터] / [🧪 합성] 표시
+function dataSourceBannerHtml(it) {
+  const m = (it && it.data_source_map) || {};
+  const layers = [
+    ["price", "시세분석", it.transaction_count],
+    ["location", "입지분석", null],
+    ["rights", "권리분석", null],
+    ["documents", "문서/리스크", null],
+  ];
+  const chips = layers.map(([k, label, extra]) => {
+    const src = m[k];
+    if (src === "real") {
+      const detail = (k === "price" && extra) ? `실거래 ${extra}건` : "실데이터";
+      return `<span class="src-chip real">${escapeHtml(label)} [✅ ${escapeHtml(detail)}]</span>`;
+    }
+    if (src === "synthetic") {
+      return `<span class="src-chip syn">${escapeHtml(label)} [🧪 합성]</span>`;
+    }
+    return "";
+  }).filter(Boolean).join("");
+  if (!chips && !it.is_synthetic) return "";
+  const head = it.is_synthetic
+    ? `<strong>🧪 데모 데이터 포함</strong> — 실투자 전 직접 확인하세요.`
+    : `<strong>✅ 실데이터</strong>`;
+  return `<div class="data-source-banner ${it.is_synthetic ? "syn" : "real"}">${head}<div class="src-chips">${chips}</div></div>`;
+}
+
 function itemCardHtml(it) {
   const grade = it.recommendation_grade || "C";
   const risk = it.risk_level || "medium";
@@ -1623,6 +1656,7 @@ function itemCardHtml(it) {
         <span class="grade-pill grade-${escapeHtml(grade)}">${escapeHtml(grade)}</span>
         <span class="risk-pill ${escapeHtml(risk)}">${escapeHtml(RISK_LABEL[risk] || risk)}</span>
         <span class="source-pill">${escapeHtml(SOURCE_LABEL[it.source] || it.source || "")}</span>
+        ${syntheticBadge(it)}
         ${urgencyBadge(it)}
         <span class="caption">${escapeHtml(it.item_type || "")}</span>
         ${changeBadgesHtml(it)}
@@ -4197,6 +4231,9 @@ function openDetailById(id) {
   // 시나리오 비교 섹션(블록 12) — 데이터 있을 때만 상단에 주입
   const scenHtml = renderScenarioSection(it);
   if (scenHtml) body.insertAdjacentHTML("afterbegin", scenHtml);
+  // 출처 배너를 최상단에 주입
+  const srcBanner = dataSourceBannerHtml(it);
+  if (srcBanner) body.insertAdjacentHTML("afterbegin", srcBanner);
   $("detail-modal").hidden = false;
   document.body.style.overflow = "hidden";
   if (scenHtml) wireScenarioSection(it);

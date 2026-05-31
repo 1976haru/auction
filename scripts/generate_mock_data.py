@@ -50,11 +50,22 @@ def generate(count: int = 100, seed: int = 42, reset: bool = False,
     publics = list_public_sale_items(count=public_count, seed=seed + 1)
 
     saved = 0
+    ids: list[int] = []
     for item in auctions + publics:
-        upsert_item(item)
+        ids.append(upsert_item(item))
         saved += 1
 
     docs = populate_documents(seed=seed)
+
+    # mock 데이터는 설계상 합성 — items/documents 레이어를 synthetic 으로 기록.
+    # (USE_MOCK_APIS 면 mock_fallback 메트릭은 울리지 않음 — provenance._emit_fallback)
+    try:
+        from core import provenance
+        provenance.bulk_mark(ids, "items", provenance.SYNTHETIC)
+        provenance.bulk_mark(ids, "documents", provenance.SYNTHETIC)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[mock-data] provenance 기록 실패: {e}")
+
     result = {"items": saved, "documents": docs}
 
     if analyze:

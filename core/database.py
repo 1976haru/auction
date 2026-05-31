@@ -116,6 +116,9 @@ def init_db() -> None:
     _ensure_column(conn, "items", "expected_roe", "expected_roe REAL")
     _ensure_column(conn, "items", "loss_probability", "loss_probability REAL")
     _ensure_column(conn, "items", "worst_case_loss", "worst_case_loss INTEGER")
+    # 데이터 출처 추적 (조용한 mock 폴백 차단) — core/provenance.py
+    _ensure_column(conn, "items", "is_synthetic", "is_synthetic INTEGER DEFAULT 0")
+    _ensure_column(conn, "items", "data_source_map", "data_source_map TEXT")
 
     c.execute("""
     CREATE TABLE IF NOT EXISTS documents (

@@ -25,9 +25,15 @@ def analyze_item_price(item_id: int) -> dict:
     item = dict(row)
     result = match_price(item)
     save_price_analysis(item_id, result)
+    # 데이터 출처 기록 (실거래 매칭 vs mock 폴백)
+    try:
+        from core import provenance
+        provenance.mark(item_id, "price", result.get("source", provenance.SYNTHETIC))
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[가격분석] provenance 기록 실패: {e}")
     log.info(
         f"[가격분석] item_id={item_id} avg6m={result['avg_price_6m']:,} "
-        f"conf={result['confidence']}"
+        f"conf={result['confidence']} src={result.get('source')}"
     )
     return result
 

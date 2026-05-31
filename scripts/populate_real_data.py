@@ -42,12 +42,20 @@ def populate(count: int = 50, reset: bool = False,
 
     items = real_onbid(count=count)
     saved = 0
+    real_ids: list[int] = []
     for it in items:
         try:
-            upsert_item(it)
+            real_ids.append(upsert_item(it))
             saved += 1
         except Exception as e:
             log.warning(f"[real-populate] upsert 실패: {e}")
+
+    # 물건 코어 필드는 실 API 출처
+    try:
+        from core import provenance
+        provenance.bulk_mark(real_ids, "items", provenance.REAL)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[real-populate] provenance 기록 실패: {e}")
 
     auction_saved = 0
     if include_auction:
@@ -63,9 +71,14 @@ def populate(count: int = 50, reset: bool = False,
         except Exception as e:
             log.warning(f"[real-populate] auction crawler 실패: {e}")
 
-    # 문서 mock 으로 채움 (real 문서 다운로드는 별도 작업)
+    # 문서 mock 으로 채움 (real 문서 다운로드는 별도 작업) → documents 레이어 synthetic
     from modules.documents.mock_documents import populate_documents
     docs = populate_documents(seed=42)
+    try:
+        from core import provenance
+        provenance.bulk_mark(real_ids, "documents", provenance.SYNTHETIC)
+    except Exception as e:  # noqa: BLE001
+        log.warning(f"[real-populate] documents provenance 기록 실패: {e}")
 
     log.info(f"[real-populate] onbid={saved} auction={auction_saved} mock_docs={docs}")
     return {
