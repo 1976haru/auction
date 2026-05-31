@@ -101,8 +101,15 @@ def run_pipeline(use_mock: bool = True, count: int = 100,
     else:
         init_db()
 
-    log.info("[pipeline] mock 데이터 생성")
-    gen_mock(count=count, seed=42, reset=False)
+    if use_mock:
+        log.info("[pipeline] mock 데이터 생성")
+        gen_mock(count=count, seed=42, reset=False)
+    else:
+        # 실데이터(real API) 수집. 키/USE_MOCK_APIS 미충족 시 populate 가 mock 으로 폴백.
+        log.info("[pipeline] 실데이터 수집 (real API)")
+        from scripts.populate_real_data import populate as populate_real
+        ingest = populate_real(count=count, reset=False)
+        log.info(f"[pipeline] 수집 결과: {ingest}")
 
     # 데이터 생성 후 전체 분석
     summary = run_full_analysis(top_query=query)
@@ -137,12 +144,15 @@ def run_pipeline(use_mock: bool = True, count: int = 100,
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--mock", action="store_true", default=True)
+    p.add_argument("--real", action="store_true",
+                   help="실데이터(real API) 수집 모드. 키/USE_MOCK_APIS 미충족 시 mock 폴백")
     p.add_argument("--count", type=int, default=100)
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--reset", action="store_true")
     p.add_argument("--query", type=str, default="시세차익 큰 물건 5개 찾아줘")
     args = p.parse_args()
-    run_pipeline(use_mock=args.mock, count=args.count, top=args.top,
+    use_mock = not args.real
+    run_pipeline(use_mock=use_mock, count=args.count, top=args.top,
                  reset=args.reset, query=args.query)
 
 

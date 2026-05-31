@@ -356,23 +356,46 @@ def test_34_weights_not_normalized():
 # 카테고리 5: 비즈니스 로직 엣지 (35~45)
 # ══════════════════════════════════════════════════════════════
 def test_35_one_house_exempt_over_12eok():
-    """1세대1주택 + 12억 초과 → 초과분만 과세(비과세 아님)."""
-    from modules.finance.tax_calculator import calc_transfer_tax
-    out = calc_transfer_tax(400_000_000, holding_years=3, item_type="아파트",
-                            is_one_house=True, sale_price=1_500_000_000,
+    """1세대1주택 + 12억 초과 → 안분 계산식 정확도 검증(초과분만 과세).
+
+    안분 과세표준 = 양도차익 × (양도가 - 12억) / 양도가, 이후 장기보유특별공제 적용.
+    """
+    from modules.finance.tax_calculator import calc_transfer_tax, progressive_income_tax
+    gain, sale_price = 400_000_000, 1_500_000_000
+    out = calc_transfer_tax(gain, holding_years=3, item_type="아파트",
+                            is_one_house=True, sale_price=sale_price,
                             residence_years=3)
-    assert out["tax"] > 0  # 12억 초과분 과세
+    # 1) 안분 비율: (15억-12억)/15억 = 0.2 → 안분 차익 8천만
+    taxable_ratio = (sale_price - 1_200_000_000) / sale_price
+    apportioned = int(gain * taxable_ratio)
+    assert apportioned == 80_000_000
+    # 2) 보유 3년 1세대1주택 장특공 24% 적용 후 과세표준
+    expected_taxable = int(apportioned * (1 - 0.24))   # 60,800,000
+    assert out["taxable_gain"] == expected_taxable
+    # 3) 누진세액이 안분·장특공 반영분과 정확히 일치
+    assert out["tax"] == progressive_income_tax(expected_taxable)
+    assert out["tax"] > 0
     assert "12억 초과분만 과세" in " ".join(out["notes"])
 
 
-def test_36_under_2yr_one_house_60pct():
-    """2년 미만 보유 1주택 → 비과세 불가, 60% 중과."""
+def test_36_short_term_with_local_tax_77pct():
+    """1년 미만 양도 → 지방소득세 포함 실효세율 ≈ 77% (0.75 < rate < 0.79).
+
+    양도소득세 70% + 지방소득세(양도세액의 10%=7%p) = 실효 77%.
+    """
     from modules.finance.tax_calculator import calc_transfer_tax
-    out = calc_transfer_tax(100_000_000, holding_years=1.5, item_type="아파트",
-                            is_one_house=True, sale_price=800_000_000,
-                            residence_years=1.5)
-    assert "60%" in out["rate_type"]
-    assert out["tax"] == int(100_000_000 * 0.60)
+    gain = 100_000_000
+    out = calc_transfer_tax(gain, holding_years=0.5, item_type="아파트")
+    assert "70%" in out["rate_type"]
+    assert out["tax"] == int(gain * 0.70)              # 국세 7천만
+    assert out["local_tax"] == int(gain * 0.07)        # 지방세 7백만
+    assert out["total_tax"] == int(gain * 0.77)        # 합계 7,700만
+    # 지방세 포함 실효세율: 0.75 < rate < 0.79
+    assert 0.75 < out["effective_rate"] < 0.79
+    # 1~2년 구간(60% + 지방세 6%p = 66%)도 일관 검증
+    mid = calc_transfer_tax(gain, holding_years=1.5, item_type="아파트")
+    assert mid["tax"] == int(gain * 0.60)
+    assert 0.64 < mid["effective_rate"] < 0.68
 
 
 def test_37_ltv_dsr_min_binding():

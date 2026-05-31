@@ -30,6 +30,24 @@ LONG_TERM_DEDUCTION = {3: 0.24, 4: 0.32, 5: 0.40, 6: 0.40, 7: 0.40,
                        8: 0.40, 9: 0.40, 10: 0.80}
 
 ONE_HOUSE_EXEMPT_LIMIT = 1_200_000_000   # 1세대1주택 비과세 양도가 한도(12억)
+LOCAL_INCOME_TAX_RATE = 0.10             # 지방소득세 = 양도소득세 결정세액의 10% 가산
+
+
+def _augment_local(result: dict) -> dict:
+    """지방소득세(양도세액의 10%)를 가산해 실효 세부담을 보강한다.
+
+    `tax`(국세)는 그대로 두고 `local_tax`/`total_tax`/`effective_rate` 를 추가한다.
+    - local_tax: 지방소득세(원)
+    - total_tax: 국세 + 지방소득세(원) — 실제 납부 총액
+    - effective_rate: total_tax / 과세표준 (지방세 포함 실효세율)
+    """
+    tax = int(result.get("tax", 0))
+    local = int(round(tax * LOCAL_INCOME_TAX_RATE))
+    taxable = int(result.get("taxable_gain") or 0)
+    result["local_tax"] = local
+    result["total_tax"] = tax + local
+    result["effective_rate"] = round((tax + local) / taxable, 4) if taxable else 0.0
+    return result
 
 
 def progressive_income_tax(taxable: float) -> int:
@@ -97,9 +115,9 @@ def calc_transfer_tax(
     # 1세대1주택 비과세 판정
     if is_house and is_one_house and holding_years >= 2 and residence_years >= 2:
         if sale_price and sale_price <= ONE_HOUSE_EXEMPT_LIMIT:
-            return {"tax": 0, "rate_type": "비과세", "taxable_gain": 0,
+            return _augment_local({"tax": 0, "rate_type": "비과세", "taxable_gain": 0,
                     "long_term_deduction_rate": 0,
-                    "notes": ["1세대1주택 비과세(양도가 12억 이하)로 보입니다"]}
+                    "notes": ["1세대1주택 비과세(양도가 12억 이하)로 보입니다"]})
         if sale_price and sale_price > ONE_HOUSE_EXEMPT_LIMIT:
             # 12억 초과분 비율만 과세
             taxable_ratio = (sale_price - ONE_HOUSE_EXEMPT_LIMIT) / sale_price
@@ -110,15 +128,15 @@ def calc_transfer_tax(
     if holding_years < 1:
         rate = 0.70
         tax = int(max(0, gain) * rate)
-        return {"tax": tax, "rate_type": "단기 1년 미만 70%",
+        return _augment_local({"tax": tax, "rate_type": "단기 1년 미만 70%",
                 "taxable_gain": max(0, gain), "long_term_deduction_rate": 0,
-                "notes": notes + ["1년 미만 보유 중과세율 70%"]}
+                "notes": notes + ["1년 미만 보유 중과세율 70% (+지방소득세 7%p ≈ 77%)"]})
     if holding_years < 2:
         rate = 0.60
         tax = int(max(0, gain) * rate)
-        return {"tax": tax, "rate_type": "단기 1~2년 60%",
+        return _augment_local({"tax": tax, "rate_type": "단기 1~2년 60%",
                 "taxable_gain": max(0, gain), "long_term_deduction_rate": 0,
-                "notes": notes + ["1~2년 보유 중과세율 60%"]}
+                "notes": notes + ["1~2년 보유 중과세율 60% (+지방소득세 6%p ≈ 66%)"]})
 
     # 2년 이상: 장특공(1세대1주택만) → 누진세율
     ltd_rate = 0.0
@@ -127,13 +145,13 @@ def calc_transfer_tax(
         ltd_rate = LONG_TERM_DEDUCTION.get(min(yrs, 10), 0.24 if yrs >= 3 else 0.0)
     taxable = max(0, gain) * (1 - ltd_rate)
     tax = progressive_income_tax(taxable)
-    return {
+    return _augment_local({
         "tax": tax,
         "rate_type": "2년 이상 누진(6~45%)",
         "taxable_gain": int(taxable),
         "long_term_deduction_rate": ltd_rate,
         "notes": notes + ([f"장기보유특별공제 {ltd_rate*100:.0f}%"] if ltd_rate else []),
-    }
+    })
 
 
 def calc_rental_income_tax(annual_rent: int, separate: bool = True,
