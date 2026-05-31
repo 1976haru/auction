@@ -26,12 +26,40 @@ def _grade(total: float) -> str:
     return "주의"
 
 
-def calculate_location_score(item_id: int, item_info: dict | None = None) -> dict:
+def _fresh_today(item_id: int) -> bool:
+    """오늘 계산된 location_scores 레코드가 이미 있으면 True (중복 계산 방지)."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT 1 FROM location_scores WHERE item_id=? "
+        "AND date(created_at)=date('now','localtime') LIMIT 1",
+        (item_id,),
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+def calculate_location_score(item_id: int, item_info: dict | None = None,
+                             skip_if_fresh: bool = False) -> dict:
     """item 주소로 5축 점수 산출 후 location_scores 저장.
 
+    skip_if_fresh=True 이고 오늘 계산된 결과가 있으면 재계산 없이 캐시 반환
+    (일별 파이프라인 ↔ v2 orchestrator 중복 계산 방지).
+
     Returns: {transit, school, amenity, development, environment, total,
-              grade, nearest_subway, school_district, development_news, ...}
+              grade, nearest_subway, school_district, development_news,
+              source, cached, ...}
     """
+    if skip_if_fresh and _fresh_today(item_id):
+        cached = get_location_score(item_id)
+        if cached:
+            cached["cached"] = True
+            try:
+                from core import provenance
+                cached["source"] = provenance.get(item_id)["map"].get("location", "synthetic")
+            except Exception:
+                cached["source"] = "synthetic"
+            return cached
+
     if item_info is None:
         conn = get_connection()
         row = conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
@@ -93,6 +121,7 @@ def calculate_location_score(item_id: int, item_info: dict | None = None) -> dic
     result = {
         "item_id": item_id,
         "source": loc_source,
+        "cached": False,
         "transit": transit["score"], "school": school["score"],
         "amenity": amenity["score"], "development": development["score"],
         "environment": environment["score"],
@@ -108,6 +137,25 @@ def calculate_location_score(item_id: int, item_info: dict | None = None) -> dic
         f"개발 {development['score']}/환경 {environment['score']}]"
     )
     return result
+
+
+def analyze_all(skip_if_fresh: bool = True) -> int:
+    """활성 물건 전체에 대해 입지 스코어링 실행(일별 파이프라인용).
+
+    skip_if_fresh=True: 오늘 이미 계산된 물건은 건너뛴다(중복 방지).
+    """
+    init_db()
+    conn = get_connection()
+    rows = conn.execute("SELECT id FROM items WHERE status='active'").fetchall()
+    conn.close()
+    n = 0
+    for r in rows:
+        try:
+            calculate_location_score(int(r["id"]), skip_if_fresh=skip_if_fresh)
+            n += 1
+        except Exception as e:  # noqa: BLE001
+            log.warning(f"[location] item_id={r['id']} 입지 분석 실패: {e}")
+    return n
 
 
 def get_location_score(item_id: int) -> dict | None:

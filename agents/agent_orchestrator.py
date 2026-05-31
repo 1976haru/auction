@@ -30,6 +30,10 @@ def run_full_analysis(top_query: str = "시세차익 큰 물건 5개 찾아줘")
 
     log.info("[orchestrator] price analysis")
     n_price = analyze_price_all()
+    # 입지 스코어링 — 시세 다음, 시나리오/시뮬레이션 이전 (실거주 comfort_score 가 입지에 의존)
+    log.info("[orchestrator] location analysis")
+    from modules.location.total_scorer import analyze_all as analyze_location_all
+    n_loc = analyze_location_all(skip_if_fresh=True)
     log.info("[orchestrator] risk analysis")
     n_risk = analyze_risk_all()
     log.info("[orchestrator] checklist")
@@ -55,6 +59,7 @@ def run_full_analysis(top_query: str = "시세차익 큰 물건 5개 찾아줘")
         "started_at": now_iso(),
         "elapsed_sec": round(elapsed, 2),
         "price_analyzed": n_price,
+        "location_analyzed": n_loc,
         "risk_analyzed": n_risk,
         "checklists": n_check,
         "confidence_scored": n_conf,

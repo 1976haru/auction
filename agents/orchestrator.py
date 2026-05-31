@@ -69,7 +69,7 @@ def run_item_analysis(item_id: int, user_profile: dict | None = None) -> dict:
     # 3) 입지
     try:
         from modules.location.total_scorer import calculate_location_score
-        loc = calculate_location_score(item_id, item)
+        loc = calculate_location_score(item_id, item, skip_if_fresh=True)
         steps["location"] = {"total": loc["total"], "grade": loc["grade"]}
     except Exception as e:
         errors.append(f"location: {e}")

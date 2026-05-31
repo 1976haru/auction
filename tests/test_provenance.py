@@ -155,3 +155,50 @@ def test_summarize_counts():
     assert s["partial_synthetic"] == 1
     assert s["recommendable_strict"] == 1
     assert s["by_layer"].get("price") == 1
+
+
+# ── 입지 계측 일관성 (일별 파이프라인) ──────────────────────────
+def test_location_in_daily_pipeline():
+    """run_full_analysis 실행 후 location_scores 레코드 + provenance 기록."""
+    from scripts.generate_mock_data import generate
+    from agents.agent_orchestrator import run_full_analysis
+    from core.database import get_connection
+    from core import provenance
+    generate(count=5, seed=42, reset=False)
+    summary = run_full_analysis(top_query="아파트 3개")
+    assert summary.get("location_analyzed", 0) >= 5
+
+    conn = get_connection()
+    n_loc = conn.execute("SELECT COUNT(*) FROM location_scores").fetchone()[0]
+    ids = [r["id"] for r in conn.execute(
+        "SELECT id FROM items WHERE status='active'").fetchall()]
+    conn.close()
+    assert n_loc >= 5
+    # 모든 활성 물건에 location 출처가 기록되어 있어야 함
+    assert all("location" in provenance.get(i)["map"] for i in ids)
+
+
+def test_location_provenance_logged(monkeypatch):
+    """실데이터 모드 + 키 없음 → location mock_fallback 메트릭 적재."""
+    import core.config as config
+    from modules.location.total_scorer import calculate_location_score
+    from core.observability import get_metrics
+    monkeypatch.setattr(config, "USE_MOCK_APIS", False)  # 실데이터 모드(키는 없음)
+    iid = _mk_item("PROV-LOC-METRIC")
+    res = calculate_location_score(iid)
+    assert res["source"] == "synthetic"  # 카카오 키 없음 → 폴백
+    rows = get_metrics("mock_fallback", hours=24)
+    layers = [(r.get("tags") or {}).get("layer") for r in rows]
+    assert "location" in layers
+
+
+def test_no_duplicate_location_calc():
+    """같은 물건 2번 분석 시 입지는 1번만 계산(오늘 결과 재사용)."""
+    from modules.location.total_scorer import calculate_location_score
+    iid = _mk_item("PROV-LOC-DUP")
+    first = calculate_location_score(iid, skip_if_fresh=True)
+    second = calculate_location_score(iid, skip_if_fresh=True)
+    assert first["cached"] is False
+    assert second["cached"] is True
+    # 캐시 재사용이므로 점수는 동일
+    assert first["total"] == second["total"]

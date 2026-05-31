@@ -130,7 +130,8 @@ def run_pipeline(use_mock: bool = True, count: int = 100,
     # 콘솔 요약
     print("\n=== 오늘의 파이프라인 요약 ===")
     print(f"전체 물건: {total_items}건")
-    print(f"분석 완료: 시세 {summary['price_analyzed']}건 / 위험 {summary['risk_analyzed']}건")
+    print(f"분석 완료: 시세 {summary['price_analyzed']}건 / "
+          f"입지 {summary.get('location_analyzed', 0)}건 / 위험 {summary['risk_analyzed']}건")
     print(f"오늘 액션: {summary['actions_planned']}건 / 변경 감지 {summary['changes_detected']}건")
     print(f"브리핑: {summary['briefing_summary']}")
     if summary.get("alerts"):

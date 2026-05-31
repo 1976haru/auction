@@ -54,11 +54,16 @@
 > ```
 > ✅ 실데이터 50건 중:
 >    - 완전 실데이터: 0건
->    - 부분 합성: 50건 (물건·문서·시세 mock)
+>    - 부분 합성: 50건 (물건·문서·시세·입지 mock)
 >    - 추천 가능(strict): 0건
-> mock_fallback: market_price 50건, items 50건, documents 50건
+> mock_fallback: market_price 50건, items 50건, documents 50건, location 50건
 > ```
-> (입지(location)는 일별 파이프라인이 입지 스코어링을 돌리지 않아 집계에서 빠짐 — v2 orchestrator `--analyze` 경로에서 기록됨)
+>
+> ✅ **입지 계측 누락 해결 (2026-05-31)** — `run_full_analysis`(일별 파이프라인)에 입지
+> 스코어링(`total_scorer.analyze_all`)을 시세 다음·시나리오 이전에 연결. 이제 일별 파이프라인에서도
+> `location_scores` 적재 + provenance `location` 기록 + `mock_fallback`(location) 메트릭이 잡힌다.
+> 중복 방지: `calculate_location_score(skip_if_fresh=True)` — 당일 계산 결과 있으면 재사용(일별 ↔ v2 `--analyze` 경로 dedup).
+> 남은 한계: 실 문서/등기부 다운로드 미구현이라 `documents`/`rights` 는 키가 있어도 합성.
 
 ---
 
