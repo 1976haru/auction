@@ -8,8 +8,7 @@ modules/scenarios/_common.py
 from __future__ import annotations
 
 from core.logger import log
-
-WON_PER_MAN = 10_000
+from core.units import WON_PER_MAN  # 단위 변환 단일 진입점 (블록 19)
 
 # 기본 사용자 프로필 (자기자본 5천~2억). core.user_profile(블록 9) 있으면 그쪽 우선.
 DEFAULT_PROFILE: dict = {
