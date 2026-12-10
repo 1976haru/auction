@@ -6,507 +6,507 @@
 <atom:link href="https://1976haru.github.io/auction/feed.xml" rel="self" type="application/rss+xml" />
 <description>법원경매·공매 mock 데이터 기반 추천 매물 (점수순). 실제 거래 대상이 아닌 데모 피드입니다.</description>
 <language>ko-KR</language>
-<lastBuildDate>Wed, 09 Dec 2026 06:24:40 +0900</lastBuildDate>
+<lastBuildDate>Thu, 10 Dec 2026 10:08:40 +0900</lastBuildDate>
 <generator>export_static_dashboard.py</generator>
-<item>
-<title>[A] 서울특별시 영등포구 여의도동 396 (점수 85.5)</title>
-<link>https://1976haru.github.io/auction/#item-53</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-53</guid>
-<pubDate>Wed, 09 Dec 2026 06:24:40 +0900</pubDate>
-<category>아파트</category>
-<category>A</category>
-<description>공매 · 아파트 / 감정가 24,000만원 / 최저가 19,200만원 / 시세 118,644만원 / 차익 99,084만원 / ROI 516.1% / 위험 보통 / 신뢰도 0.83 / 입찰 2026-12-18~2026-12-20
-점수 85.5 (A등급) · 선호 매칭: 선호 유형 일치</description>
-</item>
-<item>
-<title>[A] 서울특별시 강북구 수유동 441 (점수 79.6)</title>
-<link>https://1976haru.github.io/auction/#item-63</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-63</guid>
-<pubDate>Wed, 09 Dec 2026 06:23:40 +0900</pubDate>
-<category>아파트</category>
-<category>A</category>
-<description>공매 · 아파트 / 감정가 80,000만원 / 최저가 54,400만원 / 시세 132,201만원 / 차익 76,601만원 / ROI 140.8% / 위험 보통 / 신뢰도 0.82 / 입찰 2026-12-15~2026-12-17
-점수 79.6 (A등급) · 선호 매칭: 선호 유형 일치</description>
-</item>
 <item>
 <title>[A] 광주광역시 북구 운암동 377 (점수 79.0)</title>
 <link>https://1976haru.github.io/auction/#item-59</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-59</guid>
-<pubDate>Wed, 09 Dec 2026 06:22:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:08:40 +0900</pubDate>
 <category>아파트</category>
 <category>A</category>
-<description>공매 · 아파트 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 117,855만원 / 차익 95,535만원 / ROI 432.7% / 위험 낮음 / 신뢰도 0.77 / 입찰 2026-12-23~2026-12-25
-차익 95,535만원 추정 + 위험 낮음</description>
+<description>공매 · 아파트 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 94,414만원 / 차익 72,094만원 / ROI 326.5% / 위험 낮음 / 신뢰도 0.77 / 입찰 2026-12-24~2026-12-26
+차익 72,094만원 추정 + 위험 낮음</description>
 </item>
 <item>
 <title>[A] 부산광역시 남구 대연동 430 (점수 79.0)</title>
 <link>https://1976haru.github.io/auction/#item-54</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-54</guid>
-<pubDate>Wed, 09 Dec 2026 06:21:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:07:40 +0900</pubDate>
 <category>아파트</category>
 <category>A</category>
-<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 9,600만원 / 시세 73,366만원 / 차익 63,646만원 / ROI 663.0% / 위험 낮음 / 신뢰도 0.61 / 입찰 2026-12-13~2026-12-15
-차익 63,646만원 추정 + 위험 낮음</description>
-</item>
-<item>
-<title>[B] 인천광역시 남동구 구월동 279 (점수 69.0)</title>
-<link>https://1976haru.github.io/auction/#item-85</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-85</guid>
-<pubDate>Wed, 09 Dec 2026 06:20:40 +0900</pubDate>
-<category>토지</category>
-<category>B</category>
-<description>공매 · 토지 / 감정가 36,000만원 / 최저가 33,120만원 / 시세 61,275만원 / 차익 27,615만원 / ROI 83.4% / 위험 보통 / 신뢰도 0.81 / 입찰 2026-12-07~2026-12-09
-차익 27,615만원 추정 (medium 위험)</description>
+<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 9,600만원 / 시세 124,960만원 / 차익 115,240만원 / ROI 1200.4% / 위험 낮음 / 신뢰도 0.53 / 입찰 2026-12-14~2026-12-16
+차익 115,240만원 추정 + 위험 낮음</description>
 </item>
 <item>
 <title>[B] 인천광역시 남동구 구월동 224 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-81</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-81</guid>
-<pubDate>Wed, 09 Dec 2026 06:19:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:06:40 +0900</pubDate>
 <category>상가</category>
 <category>B</category>
-<description>공매 · 상가 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 109,945만원 / 차익 80,605만원 / ROI 279.9% / 위험 보통 / 신뢰도 0.77 / 입찰 2027-01-04~2027-01-06
-차익 80,605만원 추정 (medium 위험)</description>
+<description>공매 · 상가 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 98,412만원 / 차익 69,072만원 / ROI 239.8% / 위험 보통 / 신뢰도 0.77 / 입찰 2027-01-05~2027-01-07
+차익 69,072만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[B] 경기도 용인시 수지구 458 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-79</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-79</guid>
-<pubDate>Wed, 09 Dec 2026 06:18:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:05:40 +0900</pubDate>
 <category>토지</category>
 <category>B</category>
-<description>공매 · 토지 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 66,003만원 / 차익 43,563만원 / ROI 197.3% / 위험 보통 / 신뢰도 0.82 / 입찰 2027-01-08~2027-01-10
-차익 43,563만원 추정 (medium 위험)</description>
+<description>공매 · 토지 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 59,100만원 / 차익 36,660만원 / ROI 166.0% / 위험 보통 / 신뢰도 0.82 / 입찰 2027-01-09~2027-01-11
+차익 36,660만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[B] 대구광역시 수성구 범어동 367 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-57</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-57</guid>
-<pubDate>Wed, 09 Dec 2026 06:17:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:04:40 +0900</pubDate>
 <category>아파트</category>
 <category>B</category>
-<description>공매 · 아파트 / 감정가 36,000만원 / 최저가 33,120만원 / 시세 86,839만원 / 차익 53,179만원 / ROI 160.6% / 위험 보통 / 신뢰도 0.64 / 입찰 2026-12-12~2026-12-14
-차익 53,179만원 추정 (medium 위험)</description>
+<description>공매 · 아파트 / 감정가 36,000만원 / 최저가 33,120만원 / 시세 115,105만원 / 차익 81,445만원 / ROI 245.9% / 위험 보통 / 신뢰도 0.73 / 입찰 2026-12-13~2026-12-15
+차익 81,445만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[B] 서울특별시 마포구 망원동 2-34 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-33</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-33</guid>
-<pubDate>Wed, 09 Dec 2026 06:16:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:03:40 +0900</pubDate>
 <category>상가</category>
 <category>B</category>
-<description>경매 · 상가 / 감정가 45,000만원 / 최저가 40,500만원 / 시세 109,269만원 / 차익 68,094만원 / ROI 168.1% / 위험 보통 / 신뢰도 0.77 / 입찰 2027-01-02
-차익 68,094만원 추정 (medium 위험)</description>
-</item>
-<item>
-<title>[B] 인천광역시 연수구 송도동 872-12 (점수 69.0)</title>
-<link>https://1976haru.github.io/auction/#item-21</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-21</guid>
-<pubDate>Wed, 09 Dec 2026 06:15:40 +0900</pubDate>
-<category>토지</category>
-<category>B</category>
-<description>경매 · 토지 / 감정가 30,000만원 / 최저가 27,000만원 / 시세 60,997만원 / 차익 33,547만원 / ROI 124.2% / 위험 보통 / 신뢰도 0.82 / 입찰 2026-12-13
-차익 33,547만원 추정 (medium 위험)</description>
+<description>경매 · 상가 / 감정가 45,000만원 / 최저가 40,500만원 / 시세 166,170만원 / 차익 124,995만원 / ROI 308.6% / 위험 보통 / 신뢰도 0.77 / 입찰 2027-01-03
+차익 124,995만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[B] 서울특별시 성동구 성수동 907-35 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-10</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-10</guid>
-<pubDate>Wed, 09 Dec 2026 06:14:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:02:40 +0900</pubDate>
 <category>토지</category>
 <category>B</category>
-<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 27,875만원 / 차익 16,100만원 / ROI 139.4% / 위험 보통 / 신뢰도 0.69 / 입찰 2027-01-02
-차익 16,100만원 추정 (medium 위험)</description>
-</item>
-<item>
-<title>[B] 부산광역시 해운대구 우동 349-18 (점수 69.0)</title>
-<link>https://1976haru.github.io/auction/#item-3</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-3</guid>
-<pubDate>Wed, 09 Dec 2026 06:13:40 +0900</pubDate>
-<category>빌라</category>
-<category>B</category>
-<description>경매 · 빌라 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 23,859만원 / 차익 14,034만원 / ROI 146.2% / 위험 보통 / 신뢰도 0.77 / 입찰 2026-12-11
-차익 14,034만원 추정 (medium 위험)</description>
+<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 31,915만원 / 차익 20,140만원 / ROI 174.4% / 위험 보통 / 신뢰도 0.69 / 입찰 2027-01-03
+차익 20,140만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[B] 대전광역시 유성구 관평동 143-48 (점수 69.0)</title>
 <link>https://1976haru.github.io/auction/#item-1</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-1</guid>
-<pubDate>Wed, 09 Dec 2026 06:12:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 10:01:40 +0900</pubDate>
 <category>아파트</category>
 <category>B</category>
-<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 90,010만원 / 차익 80,185만원 / ROI 835.3% / 위험 보통 / 신뢰도 0.82 / 입찰 2027-01-12
-차익 80,185만원 추정 (medium 위험)</description>
+<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 56,508만원 / 차익 46,683만원 / ROI 486.3% / 위험 보통 / 신뢰도 0.82 / 입찰 2027-01-13
+차익 46,683만원 추정 (medium 위험)</description>
 </item>
 <item>
-<title>[B] 대전광역시 서구 둔산동 170 (점수 62.3)</title>
-<link>https://1976haru.github.io/auction/#item-77</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-77</guid>
-<pubDate>Wed, 09 Dec 2026 06:11:40 +0900</pubDate>
-<category>오피스텔</category>
+<title>[B] 인천광역시 남동구 구월동 279 (점수 68.9)</title>
+<link>https://1976haru.github.io/auction/#item-85</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-85</guid>
+<pubDate>Thu, 10 Dec 2026 10:00:40 +0900</pubDate>
+<category>토지</category>
 <category>B</category>
-<description>공매 · 오피스텔 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 35,368만원 / 차익 13,048만원 / ROI 59.1% / 위험 낮음 / 신뢰도 0.56 / 입찰 2026-12-18~2026-12-20
-차익 13,048만원 추정 + 위험 낮음</description>
+<description>공매 · 토지 / 감정가 36,000만원 / 최저가 33,120만원 / 시세 60,115만원 / 차익 26,455만원 / ROI 79.9% / 위험 보통 / 신뢰도 0.81 / 입찰 2026-12-08~2026-12-10
+차익 26,455만원 추정 (medium 위험)</description>
+</item>
+<item>
+<title>[B] 서울특별시 영등포구 여의도동 396 (점수 68.1)</title>
+<link>https://1976haru.github.io/auction/#item-53</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-53</guid>
+<pubDate>Thu, 10 Dec 2026 09:59:40 +0900</pubDate>
+<category>아파트</category>
+<category>B</category>
+<description>공매 · 아파트 / 감정가 24,000만원 / 최저가 19,200만원 / 시세 75,692만원 / 차익 56,132만원 / ROI 292.4% / 위험 보통 / 신뢰도 0.83 / 입찰 2026-12-19~2026-12-21
+점수 68.1 (B등급) · 선호 매칭: 선호 유형 일치</description>
+</item>
+<item>
+<title>[C] 부산광역시 해운대구 우동 349-18 (점수 59.9)</title>
+<link>https://1976haru.github.io/auction/#item-3</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-3</guid>
+<pubDate>Thu, 10 Dec 2026 09:58:40 +0900</pubDate>
+<category>빌라</category>
+<category>C</category>
+<description>경매 · 빌라 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 16,406만원 / 차익 6,581만원 / ROI 68.6% / 위험 보통 / 신뢰도 0.77 / 입찰 2026-12-12
+차익 6,581만원 추정 (medium 위험)</description>
 </item>
 <item>
 <title>[C] 부산광역시 남구 대연동 145 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-100</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-100</guid>
-<pubDate>Wed, 09 Dec 2026 06:10:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:57:40 +0900</pubDate>
 <category>다세대</category>
 <category>C</category>
-<description>공매 · 다세대 / 감정가 12,000만원 / 최저가 11,040만원 / 시세 61,319만원 / 차익 50,099만원 / ROI 453.8% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-27~2026-12-29
-차익 50,099만원 추정 (high 위험)</description>
+<description>공매 · 다세대 / 감정가 12,000만원 / 최저가 11,040만원 / 시세 68,317만원 / 차익 57,097만원 / ROI 517.2% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-28~2026-12-30
+차익 57,097만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 인천광역시 남동구 구월동 459 (점수 59.0)</title>
+<link>https://1976haru.github.io/auction/#item-97</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-97</guid>
+<pubDate>Thu, 10 Dec 2026 09:56:40 +0900</pubDate>
+<category>다가구주택</category>
+<category>C</category>
+<description>공매 · 다가구주택 / 감정가 12,000만원 / 최저가 11,040만원 / 시세 30,693만원 / 차익 19,473만원 / ROI 176.4% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-08~2026-12-10
+차익 19,473만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 영등포구 여의도동 232 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-93</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-93</guid>
-<pubDate>Wed, 09 Dec 2026 06:09:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:55:40 +0900</pubDate>
 <category>차량</category>
 <category>C</category>
-<description>공매 · 차량 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 69,956만원 / 차익 40,616만원 / ROI 141.0% / 위험 높음 / 신뢰도 0.74 / 입찰 2026-12-08~2026-12-10
-차익 40,616만원 추정 (high 위험)</description>
+<description>공매 · 차량 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 66,402만원 / 차익 37,062만원 / ROI 128.7% / 위험 높음 / 신뢰도 0.74 / 입찰 2026-12-09~2026-12-11
+차익 37,062만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 광주광역시 북구 운암동 258 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-88</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-88</guid>
-<pubDate>Wed, 09 Dec 2026 06:08:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:54:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 36,000만원 / 최저가 24,480만원 / 시세 68,914만원 / 차익 43,894만원 / ROI 179.3% / 위험 높음 / 신뢰도 0.73 / 입찰 2026-12-18~2026-12-20
-차익 43,894만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 36,000만원 / 최저가 24,480만원 / 시세 79,454만원 / 차익 54,434만원 / ROI 222.4% / 위험 높음 / 신뢰도 0.73 / 입찰 2026-12-19~2026-12-21
+차익 54,434만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 서울특별시 강북구 수유동 14 (점수 59.0)</title>
+<link>https://1976haru.github.io/auction/#item-86</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-86</guid>
+<pubDate>Thu, 10 Dec 2026 09:53:40 +0900</pubDate>
+<category>아파트</category>
+<category>C</category>
+<description>공매 · 아파트 / 감정가 50,000만원 / 최저가 46,000만원 / 시세 118,080만원 / 차익 71,330만원 / ROI 155.1% / 위험 높음 / 신뢰도 0.81 / 입찰 2027-01-02~2027-01-04
+차익 71,330만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 관악구 봉천동 53 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-84</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-84</guid>
-<pubDate>Wed, 09 Dec 2026 06:07:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:52:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 12,000만원 / 최저가 9,600만원 / 시세 82,990만원 / 차익 73,210만원 / ROI 762.6% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-08~2026-12-10
-차익 73,210만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 12,000만원 / 최저가 9,600만원 / 시세 107,812만원 / 차익 98,032만원 / ROI 1021.2% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-09~2026-12-11
+차익 98,032만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 강북구 수유동 342 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-76</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-76</guid>
-<pubDate>Wed, 09 Dec 2026 06:06:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:51:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 50,000만원 / 최저가 34,000만원 / 시세 81,275만원 / 차익 46,525만원 / ROI 136.8% / 위험 높음 / 신뢰도 0.7 / 입찰 2027-01-03~2027-01-05
-차익 46,525만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[C] 서울특별시 영등포구 여의도동 302 (점수 59.0)</title>
-<link>https://1976haru.github.io/auction/#item-73</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-73</guid>
-<pubDate>Wed, 09 Dec 2026 06:05:40 +0900</pubDate>
-<category>오피스텔</category>
-<category>C</category>
-<description>공매 · 오피스텔 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 46,141만원 / 차익 23,701만원 / ROI 107.3% / 위험 높음 / 신뢰도 0.81 / 입찰 2026-12-18~2026-12-20
-차익 23,701만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 50,000만원 / 최저가 34,000만원 / 시세 149,823만원 / 차익 115,073만원 / ROI 338.4% / 위험 높음 / 신뢰도 0.79 / 입찰 2027-01-04~2027-01-06
+차익 115,073만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 경기도 용인시 수지구 429 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-66</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-66</guid>
-<pubDate>Wed, 09 Dec 2026 06:04:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:50:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 11,040만원 / 시세 50,753만원 / 차익 39,533만원 / ROI 358.1% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-27~2026-12-29
-차익 39,533만원 추정 (high 위험)</description>
+<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 11,040만원 / 시세 64,248만원 / 차익 53,028만원 / ROI 480.3% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-28~2026-12-30
+차익 53,028만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 대전광역시 서구 둔산동 64 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-64</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-64</guid>
-<pubDate>Wed, 09 Dec 2026 06:03:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:49:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 80,063만원 / 차익 57,623만원 / ROI 261.0% / 위험 높음 / 신뢰도 0.76 / 입찰 2026-12-13~2026-12-15
-차익 57,623만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 113,859만원 / 차익 91,419만원 / ROI 414.0% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-14~2026-12-16
+차익 91,419만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 광주광역시 북구 운암동 204 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-61</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-61</guid>
-<pubDate>Wed, 09 Dec 2026 06:02:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:48:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 160,907만원 / 차익 131,567만원 / ROI 456.8% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-10~2026-12-12
-차익 131,567만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 36,000만원 / 최저가 28,800만원 / 시세 163,195만원 / 차익 133,855만원 / ROI 464.8% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-11~2026-12-13
+차익 133,855만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 광주광역시 북구 운암동 461 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-55</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-55</guid>
-<pubDate>Wed, 09 Dec 2026 06:01:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:47:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 8,160만원 / 시세 87,498만원 / 차익 79,158만원 / ROI 970.1% / 위험 높음 / 신뢰도 0.82 / 입찰 2027-01-04~2027-01-06
-차익 79,158만원 추정 (high 위험)</description>
+<description>공매 · 아파트 / 감정가 12,000만원 / 최저가 8,160만원 / 시세 85,868만원 / 차익 77,528만원 / ROI 950.1% / 위험 높음 / 신뢰도 0.74 / 입찰 2027-01-05~2027-01-07
+차익 77,528만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 대구광역시 수성구 범어동 202 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-52</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-52</guid>
-<pubDate>Wed, 09 Dec 2026 06:00:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:46:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>공매 · 상가 / 감정가 80,000만원 / 최저가 73,600만원 / 시세 159,586만원 / 차익 84,786만원 / ROI 115.2% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-31~2027-01-02
-차익 84,786만원 추정 (high 위험)</description>
+<description>공매 · 상가 / 감정가 80,000만원 / 최저가 73,600만원 / 시세 154,793만원 / 차익 79,993만원 / ROI 108.7% / 위험 높음 / 신뢰도 0.82 / 입찰 2027-01-01~2027-01-03
+차익 79,993만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 대전광역시 유성구 관평동 637-10 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-47</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-47</guid>
-<pubDate>Wed, 09 Dec 2026 05:59:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:45:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 8,250만원 / 시세 50,947만원 / 차익 42,472만원 / ROI 514.8% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-19
-차익 42,472만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[C] 경기도 수원시 매탄동 855-6 (점수 59.0)</title>
-<link>https://1976haru.github.io/auction/#item-46</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-46</guid>
-<pubDate>Wed, 09 Dec 2026 05:58:40 +0900</pubDate>
-<category>상가</category>
-<category>C</category>
-<description>경매 · 상가 / 감정가 65,000만원 / 최저가 41,600만원 / 시세 78,343만원 / 차익 35,768만원 / ROI 86.0% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-20
-차익 35,768만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 8,250만원 / 시세 51,728만원 / 차익 43,253만원 / ROI 524.3% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-20
+차익 43,253만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 강남구 역삼동 888-30 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-45</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-45</guid>
-<pubDate>Wed, 09 Dec 2026 05:57:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:44:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 15,000만원 / 최저가 13,500만원 / 시세 149,592만원 / 차익 135,867만원 / ROI 1006.4% / 위험 높음 / 신뢰도 0.76 / 입찰 2027-01-04
-차익 135,867만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 15,000만원 / 최저가 13,500만원 / 시세 110,858만원 / 차익 97,133만원 / ROI 719.5% / 위험 높음 / 신뢰도 0.76 / 입찰 2027-01-05
+차익 97,133만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 경기도 수원시 매탄동 151-2 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-37</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-37</guid>
-<pubDate>Wed, 09 Dec 2026 05:56:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:43:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 45,000만원 / 최저가 34,650만원 / 시세 84,284만원 / 차익 48,959만원 / ROI 141.3% / 위험 높음 / 신뢰도 0.67 / 입찰 2026-12-10
-차익 48,959만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 45,000만원 / 최저가 34,650만원 / 시세 82,503만원 / 차익 47,178만원 / ROI 136.2% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-11
+차익 47,178만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 경기도 성남시 정자동 562-1 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-35</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-35</guid>
-<pubDate>Wed, 09 Dec 2026 05:55:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:42:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 30,000만원 / 최저가 23,100만원 / 시세 165,019만원 / 차익 141,469만원 / ROI 612.4% / 위험 높음 / 신뢰도 0.73 / 입찰 2027-01-16
-차익 141,469만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 30,000만원 / 최저가 23,100만원 / 시세 95,820만원 / 차익 72,270만원 / ROI 312.9% / 위험 높음 / 신뢰도 0.73 / 입찰 2027-01-17
+차익 72,270만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 경기도 수원시 매탄동 392-3 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-30</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-30</guid>
-<pubDate>Wed, 09 Dec 2026 05:54:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:41:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 45,000만원 / 최저가 40,500만원 / 시세 162,313만원 / 차익 121,138만원 / ROI 299.1% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-25
-차익 121,138만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 45,000만원 / 최저가 40,500만원 / 시세 157,395만원 / 차익 116,220만원 / ROI 287.0% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-26
+차익 116,220만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 노원구 상계동 152-28 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-28</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-28</guid>
-<pubDate>Wed, 09 Dec 2026 05:53:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:40:40 +0900</pubDate>
 <category>토지</category>
 <category>C</category>
-<description>경매 · 토지 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 60,327만원 / 차익 50,502만원 / ROI 526.1% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-19
-차익 50,502만원 추정 (high 위험)</description>
+<description>경매 · 토지 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 58,820만원 / 차익 48,995만원 / ROI 510.4% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-20
+차익 48,995만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 성동구 성수동 269-11 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-27</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-27</guid>
-<pubDate>Wed, 09 Dec 2026 05:52:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:39:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 64,265만원 / 차익 52,490만원 / ROI 454.5% / 위험 높음 / 신뢰도 0.74 / 입찰 2026-12-13
-차익 52,490만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[C] 대전광역시 유성구 관평동 955-43 (점수 59.0)</title>
-<link>https://1976haru.github.io/auction/#item-25</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-25</guid>
-<pubDate>Wed, 09 Dec 2026 05:51:40 +0900</pubDate>
-<category>토지</category>
-<category>C</category>
-<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 57,229만원 / 차익 45,454만원 / ROI 393.5% / 위험 높음 / 신뢰도 0.81 / 입찰 2027-01-10
-차익 45,454만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[C] 서울특별시 송파구 잠실동 598-37 (점수 59.0)</title>
-<link>https://1976haru.github.io/auction/#item-22</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-22</guid>
-<pubDate>Wed, 09 Dec 2026 05:50:40 +0900</pubDate>
-<category>토지</category>
-<category>C</category>
-<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 31,817만원 / 차익 20,042만원 / ROI 173.5% / 위험 높음 / 신뢰도 0.85 / 입찰 2027-01-20
-차익 20,042만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 119,509만원 / 차익 107,734만원 / ROI 932.8% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-14
+차익 107,734만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 대전광역시 유성구 관평동 594-48 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-20</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-20</guid>
-<pubDate>Wed, 09 Dec 2026 05:49:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:38:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 30,000만원 / 최저가 27,000만원 / 시세 109,043만원 / 차익 81,593만원 / ROI 302.2% / 위험 높음 / 신뢰도 0.69 / 입찰 2027-01-12
-차익 81,593만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 30,000만원 / 최저가 27,000만원 / 시세 114,656만원 / 차익 87,206만원 / ROI 323.0% / 위험 높음 / 신뢰도 0.69 / 입찰 2027-01-13
+차익 87,206만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 대전광역시 유성구 관평동 255-13 (점수 59.0)</title>
+<link>https://1976haru.github.io/auction/#item-17</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-17</guid>
+<pubDate>Thu, 10 Dec 2026 09:37:40 +0900</pubDate>
+<category>아파트</category>
+<category>C</category>
+<description>경매 · 아파트 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 106,684만원 / 차익 94,909만원 / ROI 821.7% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-24
+차익 94,909만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 송파구 잠실동 70-3 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-15</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-15</guid>
-<pubDate>Wed, 09 Dec 2026 05:48:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:36:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 22,000만원 / 최저가 14,080만원 / 시세 50,986만원 / 차익 36,576만원 / ROI 259.8% / 위험 높음 / 신뢰도 0.83 / 입찰 2027-01-06
-차익 36,576만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 22,000만원 / 최저가 14,080만원 / 시세 48,010만원 / 차익 33,600만원 / ROI 238.6% / 위험 높음 / 신뢰도 0.83 / 입찰 2027-01-07
+차익 33,600만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 성동구 성수동 124-16 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-14</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-14</guid>
-<pubDate>Wed, 09 Dec 2026 05:47:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:35:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 85,000만원 / 최저가 65,450만원 / 시세 152,933만원 / 차익 86,208만원 / ROI 131.7% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-20
-차익 86,208만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 85,000만원 / 최저가 65,450만원 / 시세 148,270만원 / 차익 81,545만원 / ROI 124.6% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-21
+차익 81,545만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 인천광역시 연수구 송도동 115-24 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-12</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-12</guid>
-<pubDate>Wed, 09 Dec 2026 05:46:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:34:40 +0900</pubDate>
 <category>토지</category>
 <category>C</category>
-<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 30,593만원 / 차익 18,818만원 / ROI 162.9% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-11
-차익 18,818만원 추정 (high 위험)</description>
+<description>경매 · 토지 / 감정가 15,000만원 / 최저가 11,550만원 / 시세 58,681만원 / 차익 46,906만원 / ROI 406.1% / 위험 높음 / 신뢰도 0.88 / 입찰 2026-12-12
+차익 46,906만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 경기도 고양시 행신동 935-7 (점수 59.0)</title>
+<link>https://1976haru.github.io/auction/#item-11</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-11</guid>
+<pubDate>Thu, 10 Dec 2026 09:33:40 +0900</pubDate>
+<category>아파트</category>
+<category>C</category>
+<description>경매 · 아파트 / 감정가 65,000만원 / 최저가 35,750만원 / 시세 112,357만원 / 차익 75,632만원 / ROI 211.6% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-30
+차익 75,632만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 인천광역시 연수구 송도동 643-11 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-9</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-9</guid>
-<pubDate>Wed, 09 Dec 2026 05:45:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:32:40 +0900</pubDate>
 <category>상가</category>
 <category>C</category>
-<description>경매 · 상가 / 감정가 22,000만원 / 최저가 14,080만원 / 시세 109,553만원 / 차익 95,143만원 / ROI 675.7% / 위험 높음 / 신뢰도 0.73 / 입찰 2027-01-04
-차익 95,143만원 추정 (high 위험)</description>
+<description>경매 · 상가 / 감정가 22,000만원 / 최저가 14,080만원 / 시세 72,432만원 / 차익 58,022만원 / ROI 412.1% / 위험 높음 / 신뢰도 0.81 / 입찰 2027-01-05
+차익 58,022만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 강남구 역삼동 68-14 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-7</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-7</guid>
-<pubDate>Wed, 09 Dec 2026 05:44:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:31:40 +0900</pubDate>
 <category>오피스텔</category>
 <category>C</category>
-<description>경매 · 오피스텔 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 46,146만원 / 차익 36,321만원 / ROI 378.3% / 위험 높음 / 신뢰도 0.85 / 입찰 2027-01-16
-차익 36,321만원 추정 (high 위험)</description>
+<description>경매 · 오피스텔 / 감정가 15,000만원 / 최저가 9,600만원 / 시세 37,210만원 / 차익 27,385만원 / ROI 285.3% / 위험 높음 / 신뢰도 0.85 / 입찰 2027-01-17
+차익 27,385만원 추정 (high 위험)</description>
 </item>
 <item>
-<title>[C] 서울특별시 마포구 망원동 888-7 (점수 59.0)</title>
-<link>https://1976haru.github.io/auction/#item-5</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-5</guid>
-<pubDate>Wed, 09 Dec 2026 05:43:40 +0900</pubDate>
-<category>아파트</category>
+<title>[C] 서울특별시 송파구 잠실동 747-16 (점수 59.0)</title>
+<link>https://1976haru.github.io/auction/#item-6</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-6</guid>
+<pubDate>Thu, 10 Dec 2026 09:30:40 +0900</pubDate>
+<category>빌라</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 45,000만원 / 최저가 28,800만원 / 시세 72,333만원 / 차익 42,858만원 / ROI 148.8% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-29
-차익 42,858만원 추정 (high 위험)</description>
+<description>경매 · 빌라 / 감정가 22,000만원 / 최저가 16,940만원 / 시세 34,030만원 / 차익 16,760만원 / ROI 98.9% / 위험 높음 / 신뢰도 0.69 / 입찰 2027-01-19
+차익 16,760만원 추정 (high 위험)</description>
 </item>
 <item>
 <title>[C] 서울특별시 강남구 역삼동 28-36 (점수 59.0)</title>
 <link>https://1976haru.github.io/auction/#item-2</link>
 <guid isPermaLink="true">https://1976haru.github.io/auction/#item-2</guid>
-<pubDate>Wed, 09 Dec 2026 05:42:40 +0900</pubDate>
+<pubDate>Thu, 10 Dec 2026 09:29:40 +0900</pubDate>
 <category>아파트</category>
 <category>C</category>
-<description>경매 · 아파트 / 감정가 22,000만원 / 최저가 19,800만원 / 시세 42,947만원 / 차익 22,817만원 / ROI 115.2% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-20
-차익 22,817만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 22,000만원 / 최저가 19,800만원 / 시세 117,098만원 / 차익 96,968만원 / ROI 489.7% / 위험 높음 / 신뢰도 0.82 / 입찰 2026-12-21
+차익 96,968만원 추정 (high 위험)</description>
 </item>
 <item>
-<title>[C] 경기도 안양시 동안구 371 (점수 53.9)</title>
-<link>https://1976haru.github.io/auction/#item-68</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-68</guid>
-<pubDate>Wed, 09 Dec 2026 05:41:40 +0900</pubDate>
+<title>[C] 경기도 수원시 매탄동 855-6 (점수 58.8)</title>
+<link>https://1976haru.github.io/auction/#item-46</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-46</guid>
+<pubDate>Thu, 10 Dec 2026 09:28:40 +0900</pubDate>
+<category>상가</category>
+<category>C</category>
+<description>경매 · 상가 / 감정가 65,000만원 / 최저가 41,600만원 / 시세 75,731만원 / 차익 33,156만원 / ROI 79.7% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-21
+차익 33,156만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 서울특별시 강북구 수유동 440 (점수 53.0)</title>
+<link>https://1976haru.github.io/auction/#item-91</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-91</guid>
+<pubDate>Thu, 10 Dec 2026 09:27:40 +0900</pubDate>
+<category>연립</category>
+<category>C</category>
+<description>공매 · 연립 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 51,012만원 / 차익 28,572만원 / ROI 129.4% / 위험 보통 / 신뢰도 0.81 / 입찰 2027-01-09~2027-01-11
+점수 53.0 (C등급) · 선호 매칭: 선호 유형 일치</description>
+</item>
+<item>
+<title>[C] 서울특별시 마포구 망원동 888-7 (점수 50.6)</title>
+<link>https://1976haru.github.io/auction/#item-5</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-5</guid>
+<pubDate>Thu, 10 Dec 2026 09:26:40 +0900</pubDate>
+<category>아파트</category>
+<category>C</category>
+<description>경매 · 아파트 / 감정가 45,000만원 / 최저가 28,800만원 / 시세 49,486만원 / 차익 20,011만원 / ROI 69.5% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-30
+차익 20,011만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[C] 서울특별시 강북구 수유동 441 (점수 47.0)</title>
+<link>https://1976haru.github.io/auction/#item-63</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-63</guid>
+<pubDate>Thu, 10 Dec 2026 09:25:40 +0900</pubDate>
+<category>아파트</category>
+<category>C</category>
+<description>공매 · 아파트 / 감정가 80,000만원 / 최저가 54,400만원 / 시세 66,947만원 / 차익 11,347만원 / ROI 20.9% / 위험 보통 / 신뢰도 0.82 / 입찰 2026-12-16~2026-12-18
+점수 47.0 (C등급) · 선호 매칭: 선호 유형 일치</description>
+</item>
+<item>
+<title>[D] 서울특별시 영등포구 여의도동 302 (점수 42.1)</title>
+<link>https://1976haru.github.io/auction/#item-73</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-73</guid>
+<pubDate>Thu, 10 Dec 2026 09:24:40 +0900</pubDate>
+<category>오피스텔</category>
+<category>D</category>
+<description>공매 · 오피스텔 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 35,437만원 / 차익 12,997만원 / ROI 58.9% / 위험 높음 / 신뢰도 0.81 / 입찰 2026-12-19~2026-12-21
+차익 12,997만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[D] 대전광역시 서구 둔산동 285 (점수 41.6)</title>
+<link>https://1976haru.github.io/auction/#item-92</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-92</guid>
+<pubDate>Thu, 10 Dec 2026 09:23:40 +0900</pubDate>
+<category>단독주택</category>
+<category>D</category>
+<description>공매 · 단독주택 / 감정가 80,000만원 / 최저가 73,600만원 / 시세 117,725만원 / 차익 42,925만원 / ROI 58.3% / 위험 높음 / 신뢰도 0.81 / 입찰 2027-01-09~2027-01-11
+차익 42,925만원 추정 (high 위험)</description>
+</item>
+<item>
+<title>[D] 서울특별시 강북구 수유동 228 (점수 36.5)</title>
+<link>https://1976haru.github.io/auction/#item-82</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-82</guid>
+<pubDate>Thu, 10 Dec 2026 09:22:40 +0900</pubDate>
 <category>토지</category>
-<category>C</category>
-<description>공매 · 토지 / 감정가 50,000만원 / 최저가 34,000만원 / 시세 59,767만원 / 차익 25,017만원 / ROI 73.6% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-16~2026-12-18
-차익 25,017만원 추정 (high 위험)</description>
+<category>D</category>
+<description>공매 · 토지 / 감정가 24,000만원 / 최저가 19,200만원 / 시세 29,523만원 / 차익 9,963만원 / ROI 51.9% / 위험 높음 / 신뢰도 0.83 / 입찰 2026-12-24~2026-12-26
+차익 9,963만원 추정 (high 위험)</description>
 </item>
 <item>
-<title>[C] 대전광역시 유성구 관평동 768-10 (점수 46.3)</title>
-<link>https://1976haru.github.io/auction/#item-29</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-29</guid>
-<pubDate>Wed, 09 Dec 2026 05:40:40 +0900</pubDate>
-<category>아파트</category>
-<category>C</category>
-<description>경매 · 아파트 / 감정가 85,000만원 / 최저가 54,400만원 / 시세 83,756만원 / 차익 28,081만원 / ROI 51.6% / 위험 보통 / 신뢰도 0.76 / 입찰 2026-12-07
-차익 28,081만원 추정 (medium 위험)</description>
-</item>
-<item>
-<title>[D] 서울특별시 강북구 수유동 14 (점수 38.6)</title>
-<link>https://1976haru.github.io/auction/#item-86</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-86</guid>
-<pubDate>Wed, 09 Dec 2026 05:39:40 +0900</pubDate>
+<title>[D] 서울특별시 강남구 역삼동 112-39 (점수 33.9)</title>
+<link>https://1976haru.github.io/auction/#item-32</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-32</guid>
+<pubDate>Thu, 10 Dec 2026 09:21:40 +0900</pubDate>
 <category>아파트</category>
 <category>D</category>
-<description>공매 · 아파트 / 감정가 50,000만원 / 최저가 46,000만원 / 시세 71,819만원 / 차익 25,069만원 / ROI 54.5% / 위험 높음 / 신뢰도 0.81 / 입찰 2027-01-01~2027-01-03
-차익 25,069만원 추정 (high 위험)</description>
+<description>경매 · 아파트 / 감정가 65,000만원 / 최저가 58,500만원 / 시세 87,892만원 / 차익 28,417만원 / ROI 48.6% / 위험 높음 / 신뢰도 0.76 / 입찰 2027-01-14
+차익 28,417만원 추정 (high 위험)</description>
 </item>
 <item>
-<title>[D] 경기도 성남시 정자동 105-45 (점수 32.5)</title>
-<link>https://1976haru.github.io/auction/#item-49</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-49</guid>
-<pubDate>Wed, 09 Dec 2026 05:38:40 +0900</pubDate>
-<category>오피스텔</category>
-<category>D</category>
-<description>경매 · 오피스텔 / 감정가 22,000만원 / 최저가 16,940만원 / 시세 25,221만원 / 차익 7,951만원 / ROI 46.9% / 위험 높음 / 신뢰도 0.82 / 입찰 2027-01-11
-차익 7,951만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[X] 경기도 고양시 행신동 935-7 (점수 21.6)</title>
-<link>https://1976haru.github.io/auction/#item-11</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-11</guid>
-<pubDate>Wed, 09 Dec 2026 05:37:40 +0900</pubDate>
-<category>아파트</category>
-<category>X</category>
-<description>경매 · 아파트 / 감정가 65,000만원 / 최저가 35,750만원 / 시세 48,585만원 / 차익 11,860만원 / ROI 33.2% / 위험 높음 / 신뢰도 0.77 / 입찰 2026-12-29
-차익 11,860만원 추정 (high 위험)</description>
-</item>
-<item>
-<title>[X] 인천광역시 연수구 송도동 195-7 (점수 18.5)</title>
-<link>https://1976haru.github.io/auction/#item-16</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-16</guid>
-<pubDate>Wed, 09 Dec 2026 05:36:40 +0900</pubDate>
+<title>[X] 대전광역시 서구 둔산동 170 (점수 25.6)</title>
+<link>https://1976haru.github.io/auction/#item-77</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-77</guid>
+<pubDate>Thu, 10 Dec 2026 09:20:40 +0900</pubDate>
 <category>오피스텔</category>
 <category>X</category>
-<description>경매 · 오피스텔 / 감정가 180,000만원 / 최저가 162,000만원 / 시세 171,000만원 / 차익 7,200만원 / ROI 4.4% / 위험 낮음 / 신뢰도 0.38 / 입찰 2027-01-04
-차익 7,200만원 추정 + 위험 낮음</description>
+<description>공매 · 오피스텔 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 25,245만원 / 차익 2,925만원 / ROI 13.2% / 위험 낮음 / 신뢰도 0.63 / 입찰 2026-12-19~2026-12-21
+차익 2,925만원 추정 + 위험 낮음</description>
 </item>
 <item>
-<title>[X] 서울특별시 성동구 성수동 797-11 (점수 17.7)</title>
-<link>https://1976haru.github.io/auction/#item-48</link>
-<guid isPermaLink="true">https://1976haru.github.io/auction/#item-48</guid>
-<pubDate>Wed, 09 Dec 2026 05:35:40 +0900</pubDate>
+<title>[X] 서울특별시 강북구 수유동 238 (점수 24.0)</title>
+<link>https://1976haru.github.io/auction/#item-78</link>
+<guid isPermaLink="true">https://1976haru.github.io/auction/#item-78</guid>
+<pubDate>Thu, 10 Dec 2026 09:19:40 +0900</pubDate>
 <category>빌라</category>
 <category>X</category>
-<description>경매 · 빌라 / 감정가 30,000만원 / 최저가 23,100만원 / 시세 30,118만원 / 차익 6,568만원 / ROI 28.4% / 위험 높음 / 신뢰도 0.83 / 입찰 2027-01-18
-차익 6,568만원 추정 (high 위험)</description>
+<description>공매 · 빌라 / 감정가 24,000만원 / 최저가 22,080만원 / 시세 30,449만원 / 차익 8,009만원 / ROI 36.3% / 위험 높음 / 신뢰도 0.85 / 입찰 2026-12-14~2026-12-16
+차익 8,009만원 추정 (high 위험)</description>
 </item>
 </channel>
 </rss>
