@@ -41,11 +41,11 @@ def check_molit() -> dict:
         return {"status": "missing_key", "ok": False,
                  "note": "PUBLIC_DATA_SERVICE_KEY 미설정"}
     try:
-        from modules.price.molit_api import fetch_apt_trades
+        from modules.price.molit_api import fetch_trades_strict
         # 서울 강남구 11680, 최근 1개월 1건이라도 오면 OK
         from datetime import datetime, timedelta
         ym = (datetime.now() - timedelta(days=30)).strftime("%Y%m")
-        trades = fetch_apt_trades("11680", ym)
+        trades = fetch_trades_strict("11680", ym)
         return {"status": "ok" if isinstance(trades, list) else "unknown", "ok": True,
                  "sample_count": len(trades),
                  "note": f"강남구 {ym} 거래 {len(trades)}건 응답"}
@@ -58,10 +58,10 @@ def check_onbid() -> dict:
         return {"status": "missing_key", "ok": False,
                  "note": "PUBLIC_DATA_SERVICE_KEY 또는 ONBID_API_KEY 미설정"}
     try:
-        from modules.public_sale.onbid_client import fetch_public_sale_list
-        items = fetch_public_sale_list(region="서울특별시", page_size=5)
+        from modules.public_sale.onbid_client import fetch_list_page
+        items, total = fetch_list_page(1, 5, region="서울특별시")
         return {"status": "ok", "ok": True, "sample_count": len(items),
-                 "note": f"서울 공매 5건 요청 -> {len(items)}건 응답"}
+                 "note": f"서울 공매 5건 요청 -> {len(items)}건 응답 (전체 {total}건)"}
     except Exception as e:
         return {"status": "error", "ok": False, "note": str(e)[:100]}
 

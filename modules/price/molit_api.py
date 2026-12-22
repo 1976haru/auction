@@ -1,131 +1,163 @@
 """
 modules/price/molit_api.py
-국토교통부 실거래가 API 클라이언트
-API 키: data.go.kr 에서 무료 발급
+국토교통부 매매 실거래가 API 클라이언트 (공공데이터포털, 무료 / 이용허락범위 제한 없음).
+
+- 아파트        https://www.data.go.kr/data/15126468/openapi.do
+- 연립·다세대   https://www.data.go.kr/data/15126467/openapi.do
+- 오피스텔      https://www.data.go.kr/data/15126464/openapi.do
+응답 태그는 영문(aptNm, excluUseAr, dealAmount ...)이고 금액 단위는 만원이다.
 """
+from __future__ import annotations
+
+import re
+import statistics
+import xml.etree.ElementTree as ET
+from datetime import date
+from urllib.parse import unquote
+
 import requests
-import json
-from datetime import datetime, timedelta
+
 from core.config import PUBLIC_DATA_KEY
-from core.database import get_connection
 from core.logger import log
 
-# 아파트 실거래가 엔드포인트
-APT_URL = "http://apis.data.go.kr/1613000/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
-# 연립·다세대 실거래가
-VILLA_URL = "http://apis.data.go.kr/1613000/RTMSDataSvcRHTradeDev/getRTMSDataSvcRHTradeDev"
+_BASE = "https://apis.data.go.kr/1613000"
+APT_URL = f"{_BASE}/RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev"
+VILLA_URL = f"{_BASE}/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2"
+OFFI_URL = f"{_BASE}/RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade"
+
+# 물건종류 → (엔드포인트, 단지명 태그)
+ENDPOINTS = {
+    "아파트": (APT_URL, "aptNm"),
+    "빌라": (VILLA_URL, "mhouseNm"),
+    "오피스텔": (OFFI_URL, "offiNm"),
+}
+PAGE_SIZE = 1000
+
+
+class MolitApiError(RuntimeError):
+    """실거래가 API 호출 실패. 메시지에 인증키가 섞이지 않도록 만든다."""
+
+
+_REGION_CODES = {
+    ("서울특별시", "강남구"): "11680",
+    ("서울특별시", "마포구"): "11440",
+    ("서울특별시", "성동구"): "11200",
+    ("서울특별시", "서초구"): "11650",
+    ("서울특별시", "송파구"): "11710",
+    ("서울특별시", "노원구"): "11350",
+    ("서울특별시", "강동구"): "11740",
+    ("서울특별시", "용산구"): "11170",
+    ("서울특별시", "영등포구"): "11560",
+    ("서울특별시", "관악구"): "11620",
+    ("경기도", "수원시"): "41110",
+    ("경기도", "성남시"): "41130",
+    ("경기도", "고양시"): "41280",
+}
 
 
 def get_region_code(si: str, gu: str) -> str:
-    """시·구 이름으로 법정동 코드 앞 5자리 반환 (간략 매핑)"""
-    mapping = {
-        ("서울특별시", "강남구"): "11680",
-        ("서울특별시", "마포구"): "11440",
-        ("서울특별시", "성동구"): "11200",
-        ("서울특별시", "서초구"): "11650",
-        ("서울특별시", "송파구"): "11710",
-        ("서울특별시", "노원구"): "11350",
-        ("서울특별시", "강동구"): "11740",
-        ("서울특별시", "용산구"): "11170",
-        ("서울특별시", "영등포구"): "11560",
-        ("서울특별시", "관악구"): "11620",
-        ("경기도", "수원시"): "41110",
-        ("경기도", "성남시"): "41130",
-        ("경기도", "고양시"): "41280",
-    }
-    return mapping.get((si, gu), "")
+    """시·구 이름 → 법정동 시군구 코드 5자리 (주소만 있을 때 쓰는 간략 매핑).
 
-
-def fetch_apt_trades(region_code: str, ym: str) -> list[dict]:
+    온비드 물건은 PNU 앞 5자리가 곧 시군구 코드라 이 매핑이 필요 없다.
     """
-    아파트 실거래가 조회.
-    region_code: 법정동코드 5자리
-    ym: 조회 년월 (예: "202404")
-    """
-    if not PUBLIC_DATA_KEY:
-        log.warning("[실거래가] PUBLIC_DATA_KEY 없음 — 빈 결과 반환")
-        return []
+    return _REGION_CODES.get((si, gu), "")
 
+
+def recent_months(count: int, today: date | None = None) -> list[str]:
+    """이번 달부터 거꾸로 count 개월의 'YYYYMM'."""
+    d = today or date.today()
+    base = d.year * 12 + d.month - 1
+    return [f"{(base - i) // 12}{(base - i) % 12 + 1:02d}" for i in range(count)]
+
+
+def parse_trades(xml_text: str, name_tag: str) -> list[dict]:
+    """응답 XML → 거래 목록. 해제(취소)된 거래는 제외한다."""
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        raise MolitApiError("XML 이 아닌 응답") from None
+    code = (root.findtext(".//resultCode") or root.findtext(".//returnReasonCode") or "").strip()
+    if code not in ("00", "000"):
+        msg = root.findtext(".//resultMsg") or root.findtext(".//returnAuthMsg") or ""
+        raise MolitApiError(f"resultCode={code or '없음'} {msg}".strip())
+
+    out = []
+    for item in root.iter("item"):
+        def g(tag: str) -> str:
+            return (item.findtext(tag) or "").strip()
+
+        if g("cdealType").upper() == "O":
+            continue
+        try:
+            price = int(re.sub(r"[,\s]", "", g("dealAmount")))
+            out.append({
+                "complex_name": g(name_tag),
+                "area_m2": float(g("excluUseAr") or 0),
+                "trade_price": price,
+                "trade_date": f"{int(g('dealYear')):04d}-{int(g('dealMonth')):02d}-{int(g('dealDay')):02d}",
+                "floor": g("floor"),
+                "address_dong": g("umdNm"),
+                "jibun": g("jibun"),
+            })
+        except ValueError:
+            continue
+    return out
+
+
+def fetch_trades_strict(region_code: str, ym: str, item_type: str = "아파트") -> list[dict]:
+    """한 시군구·한 달의 매매 실거래. 실패하면 MolitApiError."""
+    if item_type not in ENDPOINTS:
+        raise MolitApiError(f"지원하지 않는 물건종류: {item_type}")
+    url, name_tag = ENDPOINTS[item_type]
     params = {
-        "serviceKey": PUBLIC_DATA_KEY,
+        "serviceKey": unquote(PUBLIC_DATA_KEY or "").strip(),
         "LAWD_CD": region_code,
         "DEAL_YMD": ym,
-        "numOfRows": 100,
+        "numOfRows": PAGE_SIZE,
         "pageNo": 1,
     }
     try:
-        resp = requests.get(APT_URL, params=params, timeout=15)
-        resp.raise_for_status()
+        resp = requests.get(url, params=params, timeout=20)
+    except requests.RequestException as e:
+        # 예외 문자열에는 인증키가 포함된 URL 이 들어 있어 종류만 남긴다
+        raise MolitApiError(f"네트워크 오류: {type(e).__name__}") from None
+    if resp.status_code != 200:
+        raise MolitApiError(f"HTTP {resp.status_code}")
+    return parse_trades(resp.text, name_tag)
 
-        import xml.etree.ElementTree as ET
-        root = ET.fromstring(resp.text)
-        items = []
-        for item in root.iter("item"):
-            def g(tag):
-                el = item.find(tag)
-                return el.text.strip() if el is not None and el.text else ""
-            try:
-                price_str = g("거래금액").replace(",", "").replace(" ", "")
-                items.append({
-                    "complex_name": g("아파트"),
-                    "area_m2":      float(g("전용면적") or 0),
-                    "trade_price":  int(price_str) if price_str else 0,
-                    "trade_date":   f"{g('년')}-{g('월').zfill(2)}-{g('일').zfill(2)}",
-                    "floor":        g("층"),
-                    "address_dong": g("법정동"),
-                })
-            except (ValueError, TypeError):
-                continue
-        log.info(f"[실거래가] {region_code}/{ym} → {len(items)}건")
-        return items
 
-    except Exception as e:
+def fetch_apt_trades(region_code: str, ym: str, item_type: str = "아파트") -> list[dict]:
+    """기존 호출부 호환용. 실패 시 로그를 남기고 빈 리스트."""
+    if not PUBLIC_DATA_KEY:
+        log.warning("[실거래가] PUBLIC_DATA_KEY 없음 — 빈 결과 반환")
+        return []
+    try:
+        trades = fetch_trades_strict(region_code, ym, item_type)
+    except MolitApiError as e:
         log.error(f"[실거래가] API 오류: {e}")
         return []
+    log.info(f"[실거래가] {item_type} {region_code}/{ym} → {len(trades)}건")
+    return trades
 
 
-def get_avg_price(item_id: int, address_si: str, address_gu: str,
-                  area_m2: float, months: int = 6) -> dict:
-    """
-    해당 물건 주변 실거래가 평균 계산.
-    반환: {avg_price, count, min_price, max_price, source}
-    """
-    region_code = get_region_code(address_si, address_gu)
-    if not region_code:
-        return {"avg_price": 0, "count": 0, "note": "지역코드 매핑 없음"}
-
-    all_trades = []
-    now = datetime.now()
-    for i in range(months):
-        ym = (now - timedelta(days=30 * i)).strftime("%Y%m")
-        trades = fetch_apt_trades(region_code, ym)
-        # 비슷한 면적(±10㎡) 필터
-        filtered = [t for t in trades if abs(t["area_m2"] - area_m2) <= 10]
-        all_trades.extend(filtered)
-
-    if not all_trades:
-        return {"avg_price": 0, "count": 0, "note": "실거래 데이터 없음"}
-
-    prices = [t["trade_price"] for t in all_trades if t["trade_price"] > 0]
-    avg    = int(sum(prices) / len(prices)) if prices else 0
-
-    # DB 저장
-    conn = get_connection()
-    c = conn.cursor()
-    for t in all_trades[:20]:  # 최대 20건만 저장
-        c.execute("""
-            INSERT OR IGNORE INTO price_records
-                (item_id, address_dong, complex_name, area_m2, trade_price, trade_date)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (item_id, t.get("address_dong"), t.get("complex_name"),
-              t.get("area_m2"), t.get("trade_price"), t.get("trade_date")))
-    conn.commit()
-    conn.close()
-
+def summarize_similar(trades: list[dict], *, dong: str, area_m2: float,
+                      min_count: int = 3) -> dict | None:
+    """같은 동 + 면적 ±15% 거래의 중앙값. 표본이 부족하면 None (추정하지 않는다)."""
+    if area_m2 <= 0 or not dong:
+        return None
+    same = [
+        t for t in trades
+        if t["trade_price"] > 0
+        and t["address_dong"].split()[-1:] == dong.split()[-1:]
+        and abs(t["area_m2"] - area_m2) <= area_m2 * 0.15
+    ]
+    if len(same) < min_count:
+        return None
+    prices = [t["trade_price"] for t in same]
     return {
-        "avg_price": avg,
-        "count":     len(prices),
-        "min_price": min(prices),
-        "max_price": max(prices),
-        "source":    "molit",
+        "median": int(statistics.median(prices)),
+        "low": min(prices),
+        "high": max(prices),
+        "count": len(prices),
+        "last_date": max(t["trade_date"] for t in same),
     }

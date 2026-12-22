@@ -94,8 +94,9 @@ def match_price(item: dict[str, Any], use_mock: bool | None = None) -> dict:
     elif use_mock is False:
         price_source = "real" if summary["transaction_count"] > 0 else "synthetic"
     else:
-        real_possible = (not USE_MOCK_APIS) and bool(PUBLIC_DATA_KEY)
-        price_source = "real" if (real_possible and summary["transaction_count"] > 0) else "synthetic"
+        # real 조회가 0건이면 fetch_trades 가 mock 으로 폴백하므로 거래 자체의 출처로 판정한다
+        is_real = bool(trades) and all(t.get("source") == "molit_real" for t in trades)
+        price_source = "real" if is_real else "synthetic"
 
     # 감정가 거품 감지 (시세 대비 과대평가만 거름. 저평가는 매수자 우호).
     inflation_warning: list[str] = []

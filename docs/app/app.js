@@ -1,0 +1,366 @@
+/* docs/app/app.js  화면. 로직은 core.js, 네이티브 기능(광고·알림)은 mobile/src/native.js */
+"use strict";
+(function () {
+  const CFG = window.APP_CONFIG;
+  const $ = (id) => document.getElementById(id);
+  const view = $("view");
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const now = () => new Date();
+  const PAGE = 30;
+  const S = { items: [], byId: new Map(), meta: null, error: "", find: { q: "", sort: "end", shown: PAGE } };
+
+  // ── 기기 안 저장소 ──
+  const store = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem("agent:" + k)); return v ?? d; } catch { return d; } },
+    set(k, v) {
+      try { localStorage.setItem("agent:" + k, JSON.stringify(v)); return true; }
+      catch { toast("기기 저장공간이 부족해 저장하지 못했습니다."); return false; }
+    },
+  };
+  const favs = () => store.get("favs", []);
+  const missions = () => store.get("missions", []);
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // ── 데이터 ──
+  async function fetchJson(url) {
+    const r = await fetch(url, { cache: "no-cache" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    if (d.schema !== 1 || !Array.isArray(d.items)) throw new Error("알 수 없는 데이터 형식");
+    return d;
+  }
+  async function loadData() {
+    const urls = window.NativeApp ? [CFG.remoteDataUrl, CFG.dataUrl] : [CFG.dataUrl];
+    let data = null;
+    for (const u of urls) {
+      try { data = await fetchJson(u); break; } catch (e) { S.error = String(e.message || e); }
+    }
+    if (!data) return;
+    S.error = "";
+    if (data.mode === "sample") shiftSample(data);
+    S.meta = data;
+    S.items = data.items.filter((i) => Core.daysLeft(i.end, now()) >= 0);
+    S.byId = new Map(S.items.map((i) => [i.id, i]));
+    runMissions();
+  }
+  // 예시 물건은 만든 날 기준 날짜라 오늘 기준으로 밀어 준다. 실데이터는 절대 손대지 않는다.
+  function shiftSample(data) {
+    const days = Math.floor((now() - new Date(data.generatedAt)) / 86400e3);
+    if (days <= 0) return;
+    const move = (iso) => {
+      const d = new Date(iso + ":00Z"); d.setUTCDate(d.getUTCDate() + days);
+      return d.toISOString().slice(0, 16);
+    };
+    data.items.forEach((i) => { i.start = move(i.start); i.end = move(i.end); });
+  }
+  function runMissions() {
+    const list = missions();
+    if (!list.length) return;
+    list.forEach((m) => {
+      const r = Core.checkMission(m, S.items, now());
+      m.seen = r.seen; m.checkedAt = Date.now(); m.count = r.hits.length;
+      const fresh = r.events.map((e) => ({ ...e, at: Date.now() }));
+      const keep = (m.events || []).filter((e) => S.byId.has(e.id) && !fresh.some((f) => f.id === e.id));
+      m.events = [...fresh, ...keep].slice(0, 30);
+      if (fresh.length) m.unread = true;
+    });
+    store.set("missions", list);
+  }
+
+  // ── 조각 ──
+  function riskHtml(it) {
+    const lv = Core.riskLevel(it);
+    const names = it.flags.slice(0, 2).map((f) => f.title).join(", ");
+    const more = it.flags.length > 2 ? ` 외 ${it.flags.length - 2}` : "";
+    return `<span class="risk ${lv}">${lv === "none" ? "발견된 위험 신호 없음, 직접 확인 필요" : `${Core.RISK_LABEL[lv]}: ${esc(names)}${more}`}</span>`;
+  }
+  function itemHtml(it) {
+    const r = Core.ratio(it), d = Core.daysLeft(it.end, now());
+    return `<li><a class="item" href="#/item/${encodeURIComponent(it.id)}">
+      <span class="name">${esc(it.name)}</span><span class="due ${d <= 3 ? "soon" : ""}">${Core.dday(it.end, now())}</span>
+      <span class="sub full">${esc([it.type, it.sido, it.sigungu, it.dong].filter(Boolean).join(" "))}</span>
+      <span class="price num">${Core.won(it.min)}</span><span class="pct num">${r === null ? "" : `감정가의 ${Math.round(r * 100)}%`}</span>
+      <span class="full">${riskHtml(it)}</span></a></li>`;
+  }
+  const listHtml = (items) => `<ul class="list">${items.map(itemHtml).join("")}</ul>`;
+  const askHtml = (q, label) => `<form class="ask" data-form="ask" role="search"><input name="q" type="search" value="${esc(q)}" placeholder="예: 경기 아파트 4억 이하 지분 제외" aria-label="원하는 물건을 말로 입력" enterkeyhint="search" autocomplete="off" /><button class="primary">${label}</button></form>`;
+  const EXAMPLES = ["서울 빌라 3억 이하", "시세보다 싼 아파트", "이번 주 마감 위험 낮은 물건", "유찰 3회 이상 토지 농지 제외"];
+
+  // ── 화면 ──
+  const views = {
+    home() {
+      const soon = S.items.slice().sort(Core.SORTS.end.fn).slice(0, 5);
+      const ms = missions(), news = ms.filter((m) => m.unread);
+      const fav = favs().map((id) => S.byId.get(id)).filter(Boolean).sort(Core.SORTS.end.fn);
+      return `<h1>어떤 물건을 찾고 있나요?</h1>
+        <p class="sub">${updatedText()}</p>
+        ${askHtml("", "찾기")}
+        <div class="chips">${EXAMPLES.map((e) => `<a class="btn chip" href="#/find?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join("")}</div>
+        <h2>맡긴 일 보고</h2>
+        ${ms.length
+          ? (news.length ? news.map(reportHtml).join("") : `<div class="report"><p>맡긴 조건 ${ms.length}개를 확인했습니다. 새로 나온 물건이나 가격 인하는 없습니다.</p><a href="#/missions">맡긴 일 보기</a></div>`)
+          : `<div class="report"><p>찾은 조건을 맡겨 두면 앱을 열 때마다 새 물건과 가격 인하를 골라 알려 드립니다.</p><a class="btn" href="#/find">조건 만들기</a></div>`}
+        ${fav.length ? `<h2>관심 물건</h2>${listHtml(fav.slice(0, 5))}` : ""}
+        <h2>곧 마감되는 물건</h2>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}`;
+    },
+
+    find(params) {
+      const f = S.find;
+      if (params.has("q") && params.get("q") !== f.q) { f.q = params.get("q"); f.shown = PAGE; }
+      const p = Core.parseQuery(f.q, S.items);
+      const hits = S.items.filter((i) => Core.matches(i, p.cond, now())).sort(Core.SORTS[f.sort].fn);
+      return `<h1>물건 찾기</h1>${askHtml(f.q, "찾기")}
+        ${f.q ? `<div class="understood">${p.labels.length ? `이렇게 이해했습니다. ${p.labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("")}` : "조건으로 바꿀 수 있는 말을 찾지 못해 전체 물건을 보여 드립니다."}
+          ${p.rest ? `<div class="sub">반영하지 못한 말: ${esc(p.rest)}</div>` : ""}</div>` : ""}
+        <div class="chips" role="group" aria-label="정렬">${Object.entries(Core.SORTS).map(([k, s]) => `<button class="chip" data-act="sort" data-v="${k}" aria-pressed="${k === f.sort}">${s.label}</button>`).join("")}</div>
+        <div class="row between"><p class="sub num">물건 ${hits.length.toLocaleString()}건</p>
+          ${p.labels.length ? `<button class="text" data-act="mission-add">이 조건 맡기기</button>` : ""}</div>
+        ${hits.length ? listHtml(hits.slice(0, f.shown)) : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
+        ${hits.length > f.shown ? `<p><button class="wide" data-act="more">더 보기 (${(hits.length - f.shown).toLocaleString()}건 남음)</button></p>` : ""}`;
+    },
+
+    missions() {
+      const ms = missions();
+      return `<h1>맡긴 일</h1><p class="sub">앱을 열 때마다 최신 물건과 지난번 상태를 비교합니다. 조건은 이 기기에만 저장됩니다.</p>
+        ${ms.length ? ms.map(reportHtml).join("") : `<div class="panel"><p>아직 맡긴 조건이 없습니다. 찾기에서 조건을 만든 뒤 ‘이 조건 맡기기’를 누르세요.</p><a class="btn primary" href="#/find">조건 만들기</a></div>`}`;
+    },
+
+    item(_, id) {
+      const it = S.byId.get(id);
+      if (!it) return `<h1>볼 수 없는 물건입니다</h1><p>입찰이 끝났거나 목록에서 빠진 물건입니다.</p><a class="btn" href="#/find">다른 물건 찾기</a>`;
+      const r = Core.ratio(it), g = Core.gap(it), fav = favs().includes(it.id), lv = Core.riskLevel(it);
+      return `${it.thumb ? `<img class="hero-photo" src="${esc(it.thumb)}" alt="물건 사진" loading="lazy" />` : ""}
+        <p class="sub">${esc([it.kind, it.usage || it.type].filter(Boolean).join(", "))}</p>
+        <h1>${esc(it.name)}</h1>
+        <p class="sub">${esc([it.sido, it.sigungu, it.dong].filter(Boolean).join(" "))}</p>
+        <p class="big num">${Core.won(it.min)}</p>
+        <p class="sub num">최저입찰가${r === null ? "" : `, 감정가의 ${Math.round(r * 100)}%`}. ${Core.dday(it.end, now())}</p>
+        <div class="actions"><button data-act="fav" data-v="${esc(it.id)}" aria-pressed="${fav}">${fav ? "관심 해제" : "관심 저장"}</button>
+          <a class="btn primary" href="#/calc?item=${encodeURIComponent(it.id)}">입찰 상한 계산</a></div>
+        <h2>먼저 확인할 위험 ${it.flags.length || ""}</h2>
+        ${it.flags.length ? `<ul class="list">${it.flags.map(flagHtml).join("")}</ul>` : `<div class="panel"><p>제공된 정보에서는 위험 신호를 찾지 못했습니다. 안전하다는 뜻은 아니며 아래 항목은 직접 확인해야 합니다.</p></div>`}
+        ${it.unknowns.length ? `<h2>아직 모르는 것</h2><div class="panel"><ul class="todo">${it.unknowns.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
+        <h2>시세 비교</h2><div class="panel">${it.market ? `<dl class="facts num">
+            <dt>최근 ${it.market.months}개월 실거래 중앙값</dt><dd>${Core.won(it.market.median)}</dd>
+            <dt>거래 범위</dt><dd>${Core.won(it.market.low)} ~ ${Core.won(it.market.high)}</dd>
+            <dt>최저가와 차이</dt><dd>${g === null ? "알 수 없음" : Core.signedWon(g)}</dd></dl>
+            <p class="note">같은 동에서 면적이 비슷한 거래 ${it.market.count}건 기준이며 단지, 층, 상태 차이는 반영하지 않았습니다.</p>`
+          : `<p>${it.share ? "지분 물건이라 전체 시세와 비교하지 않습니다." : "비교할 만한 최근 실거래가 충분하지 않습니다. 주변 중개업소에서 시세를 확인하세요."}</p>`}</div>
+        <h2>기본 정보</h2><div class="panel"><dl class="facts num">
+          <dt>감정가</dt><dd>${Core.won(it.appraisal)}</dd><dt>유찰</dt><dd>${it.fail}회</dd>
+          <dt>입찰 기간</dt><dd>${fmtDt(it.start)}<br />~ ${fmtDt(it.end)}</dd>
+          ${it.bld ? `<dt>건물 면적</dt><dd>${area(it.bld)}</dd>` : ""}${it.land ? `<dt>토지 면적</dt><dd>${area(it.land)}</dd>` : ""}
+          <dt>공고 기관</dt><dd>${esc(it.org) || "미기재"}</dd><dt>물건관리번호</dt><dd>${esc(it.mgmtNo)}</dd></dl></div>
+        <div class="actions"><button data-act="copy" data-v="${esc(it.mgmtNo)}">관리번호 복사</button>
+          <a class="btn" href="https://www.onbid.co.kr" target="_blank" rel="noopener noreferrer">온비드에서 확인</a></div>
+        <p class="note">${lv === "high" ? "위험 신호가 있는 물건입니다. 입찰 전에 법률 전문가와 상의하세요. " : ""}이 화면은 공개 자료를 정리한 참고 정보이며 법률 자문이나 투자 권유가 아닙니다. 입찰 조건은 온비드 원문이 우선합니다.</p>`;
+    },
+
+    calc(params) {
+      const tab = params.get("tab") === "court" ? "court" : "bid";
+      const head = `<h1>${tab === "bid" ? "입찰 상한 계산" : "법원경매 물건 점검"}</h1>
+        <div class="chips"><a class="btn chip" href="#/calc" ${tab === "bid" ? 'aria-current="true"' : ""}>입찰 상한</a><a class="btn chip" href="#/calc?tab=court" ${tab === "court" ? 'aria-current="true"' : ""}>법원 물건 점검</a></div>`;
+      return head + (tab === "bid" ? bidForm(params) : courtForm());
+    },
+
+    more() {
+      const t = store.get("daily", false);
+      return `<h1>더보기</h1>
+        ${window.NativeApp ? `<h2>알림</h2><div class="panel"><label class="check"><input type="checkbox" data-act="daily" ${t ? "checked" : ""} />매일 아침 8시에 맡긴 일 확인 알림</label>
+          <p class="note">관심 물건은 저장할 때 마감 하루 전 알림이 함께 예약됩니다. 알림은 기기가 스스로 울리며 서버를 거치지 않습니다.</p></div>` : ""}
+        <h2>용어</h2><div class="panel">${GLOSSARY.map(([k, v]) => `<details><summary>${k}</summary><p>${v}</p></details>`).join("")}</div>
+        <h2>자료 출처</h2><div class="panel"><p>공매 물건은 한국자산관리공사 온비드, 시세는 국토교통부 실거래가를 공공데이터포털을 통해 받았습니다.</p>
+          <p>이 앱은 정부기관, 법원, 한국자산관리공사와 관계가 없는 개인 개발 앱입니다.</p>
+          <p class="row"><a href="https://www.data.go.kr/data/15157207/openapi.do" target="_blank" rel="noopener noreferrer">온비드 자료</a><a href="https://www.data.go.kr/data/15126468/openapi.do" target="_blank" rel="noopener noreferrer">실거래가 자료</a><a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer">법원경매정보</a></p></div>
+        <h2>내 정보</h2><div class="panel"><p>회원가입이 없습니다. 관심 물건, 맡긴 조건, 계산 내용은 이 기기에만 저장됩니다.</p>
+          <p class="row"><a href="privacy.html">개인정보 처리방침</a><a href="${esc(CFG.contact)}" target="_blank" rel="noopener noreferrer">문의</a></p>
+          <button data-act="wipe">저장한 내용 모두 지우기</button></div>`;
+    },
+  };
+
+  const GLOSSARY = [
+    ["공매와 경매", "경매는 법원이, 공매는 주로 한국자산관리공사가 온비드에서 진행합니다. 공매에는 법원경매의 인도명령 제도가 없어 점유자가 버티면 소송이 필요할 수 있습니다."],
+    ["말소기준권리", "낙찰되면 이 권리와 그 뒤에 생긴 권리 대부분이 사라집니다. 보통 가장 빠른 근저당, 압류, 가압류 등이 기준입니다."],
+    ["대항력", "세입자가 새 주인에게도 계속 살 권리와 보증금을 주장할 수 있는 힘입니다. 점유와 전입신고를 마친 다음 날 0시에 생깁니다."],
+    ["유찰", "입찰자가 없어 다음 회차로 넘어간 것입니다. 보통 최저가가 내려갑니다."],
+    ["지분 매각", "부동산 전체가 아니라 여러 주인 가운데 한 사람의 몫만 파는 것입니다."],
+    ["유치권", "공사대금 등을 받을 때까지 그 부동산을 점유할 수 있는 권리입니다."],
+    ["법정지상권", "땅과 건물의 주인이 달라졌을 때 건물 주인이 땅을 계속 쓸 수 있는 권리입니다."],
+  ];
+
+  function flagHtml(f) { return `<li class="flag ${f.level}"><h3>${esc(f.title)}</h3><p>${esc(f.why)}</p><p class="note">근거: ${esc(f.evidence)}</p></li>`; }
+  function reportHtml(m) {
+    const ev = (m.events || []).filter((e) => S.byId.has(e.id));
+    return `<section class="report ${m.unread ? "has-news" : ""}"><h3>${esc(m.labels.join(", "))}</h3>
+      <p class="sub num">지금 맞는 물건 ${m.count ?? 0}건</p>
+      ${ev.slice(0, 6).map((e) => { const it = S.byId.get(e.id); return `<a class="event num" href="#/item/${encodeURIComponent(e.id)}"><b>${e.kind === "new" ? "새 물건" : "가격 인하"}</b> ${esc(it.name)}, ${e.kind === "drop" ? `${Core.won(e.from)}에서 ${Core.won(e.to)}` : Core.won(it.min)}</a>`; }).join("")}
+      <div class="row"><a class="btn text" href="#/find?q=${encodeURIComponent(m.raw)}">물건 보기</a><button class="text" data-act="mission-del" data-v="${esc(m.id)}">그만 맡기기</button></div></section>`;
+  }
+  function fmtDt(s) { return s ? s.replace("T", " ").replace(/-/g, ".") : "미기재"; }
+  function area(m2) { return `${m2.toLocaleString()}㎡ (${(m2 / 3.3058).toFixed(1)}평)`; }
+  function updatedText() {
+    const m = S.meta;
+    if (!m) return "";
+    return m.mode === "sample" ? "화면 확인용 예시 물건입니다." : `온비드 공매 ${S.items.length.toLocaleString()}건, ${fmtDt(m.generatedAt.slice(0, 16))} 기준`;
+  }
+
+  // ── 계산 화면 ──
+  const BID_FIELDS = [
+    ["sale", "예상 매도가 (만원)", ""], ["profit", "목표 수익 (만원)", 3000], ["taxRate", "취득세 등 (%)", 1.1], ["sellRate", "매도 비용 (%)", 0.5],
+    ["repair", "수리비 (만원)", 500], ["evict", "명도비 (만원)", 300], ["takeover", "떠안을 금액 (만원)", 0], ["ltv", "대출 비율 (%)", 60],
+    ["interest", "대출 금리 (%)", 5], ["months", "보유 기간 (개월)", 6],
+  ];
+  const MAN_FIELDS = ["sale", "profit", "repair", "evict", "takeover"];
+  function bidForm(params) {
+    const it = S.byId.get(params.get("item"));
+    const v = Object.fromEntries(BID_FIELDS.map(([k, , d]) => [k, d]));
+    if (it) {
+      if (it.market) v.sale = Math.round(it.market.median / 10000);
+      if (!Core.HOUSING.includes(it.type) || it.type === "오피스텔") v.taxRate = 4.6;
+      if (!it.bld) { v.repair = 0; v.evict = 0; }
+    }
+    if (params.get("takeover")) v.takeover = Math.round(+params.get("takeover") / 10000) || 0;
+    return `${it ? `<p>${esc(it.name)}<br /><span class="sub num">최저입찰가 ${Core.won(it.min)}</span></p>` : `<p class="sub">되팔 가격과 남기고 싶은 금액을 넣으면 넘지 말아야 할 입찰가를 알려 드립니다.</p>`}
+      <form data-form="bid" data-min="${it ? it.min : 0}"><div id="bid-result"></div><div class="grid">${BID_FIELDS.map(([k, l]) => `<label>${l}<input name="${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(v[k])}" /></label>`).join("")}</div>
+      <p class="note">취득세율은 주택 수, 가격, 면적, 지역에 따라 달라집니다. 직접 확인해 바꿔 주세요. 양도소득세와 보유세는 포함하지 않았습니다.</p></form>`;
+  }
+  function renderBid(form) {
+    const p = {};
+    BID_FIELDS.forEach(([k]) => { p[k] = (+form.elements[k].value || 0) * (MAN_FIELDS.includes(k) ? 10000 : 1); });
+    const box = $("bid-result"), min = +form.dataset.min;
+    if (!p.sale) { box.innerHTML = `<div class="result">예상 매도가를 넣으면 바로 계산합니다.</div>`; return; }
+    const r = Core.bidCeiling(p), over = min && r.max < min;
+    box.innerHTML = `<div class="result ${over || !r.max ? "bad" : ""}" role="status"><p class="sub">목표 수익을 지키는 최대 입찰가</p><p class="big num">${r.max ? Core.won(r.max) : "입찰 불가"}</p>
+      <p>${over || !r.max ? "이 조건에서는 최저가에 낙찰받아도 목표 수익이 남지 않습니다. 이번에는 쉬는 편이 낫습니다." : "이 금액을 넘기면 목표 수익이 줄어듭니다."}</p>
+      <dl class="facts num"><dt>본전이 되는 입찰가</dt><dd>${r.breakeven ? Core.won(r.breakeven) : "없음"}</dd>${min ? `<dt>최저가에 낙찰받을 때 수익</dt><dd>${Core.signedWon(r.profitAt(min))}</dd>` : ""}
+      ${r.max ? `<dt>필요한 현금</dt><dd>${Core.won(r.cash)}</dd><dt>취득세 등</dt><dd>${Core.signedWon(r.tax)}</dd><dt>대출 이자</dt><dd>${Core.signedWon(r.interest)}</dd>` : ""}</dl></div>`;
+  }
+  function courtForm() {
+    const extra = [["share", "지분 매각"], ["lien", "유치권 신고"], ["superficies", "법정지상권 가능성"], ["injunction", "선순위 가처분, 가등기"], ["farm", "농지"], ["resale", "재매각"]];
+    return `<p class="sub">법원경매정보에서 본 매각물건명세서 내용을 옮겨 적으면 위험 순서대로 정리해 드립니다. 입력한 내용은 전송하거나 저장하지 않습니다.</p>
+      <p><a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer">법원경매정보 열기</a></p>
+      <form data-form="court"><div class="grid">
+        <label>임차인<select name="tenant"><option value="">모름</option><option value="yes">있음</option><option value="no">없음</option></select></label>
+        <label>배당요구<select name="claim"><option value="">모름</option><option value="yes">했음</option><option value="no">안 했음</option></select></label>
+        <label>임차인 전입일<input type="date" name="moveIn" /></label><label>말소기준권리일<input type="date" name="base" /></label>
+        <label>보증금 (만원)<input type="number" name="deposit" min="0" inputmode="numeric" /></label></div>
+        <h2>명세서에 적힌 내용</h2>${extra.map(([k, l]) => `<label class="check"><input type="checkbox" name="extra" value="${k}" />${l}</label>`).join("")}
+        <button class="primary wide">점검하기</button></form><div id="court-result" tabindex="-1"></div>`;
+  }
+  function renderCourt(form) {
+    const d = new FormData(form);
+    const r = Core.checkManual({
+      tenant: d.get("tenant"), claim: d.get("claim"), moveIn: d.get("moveIn"), base: d.get("base"),
+      deposit: (+d.get("deposit") || 0) * 10000, extra: d.getAll("extra"),
+    });
+    const box = $("court-result");
+    box.innerHTML = `<h2>점검 결과</h2>${r.flags.length ? `<ul class="list">${r.flags.map(flagHtml).join("")}</ul>` : `<div class="panel"><p>입력한 내용에서는 위험 신호를 찾지 못했습니다. 안전하다는 뜻은 아닙니다.</p></div>`}
+      <h2>입찰 전에 할 일</h2><div class="panel"><ul class="todo">${r.todo.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
+      <p><a class="btn primary wide" href="#/calc${r.takeover ? `?takeover=${r.takeover}` : ""}">입찰 상한 계산하기</a></p>
+      <p class="note">입력값만으로 정리한 참고 정보이며 법률 자문이 아닙니다.</p>`;
+    box.focus();
+  }
+
+  // ── 라우팅 ──
+  function parseHash() {
+    const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
+    const [name, id] = path.split("/");
+    return { name: name || "home", id: id ? decodeURIComponent(id) : "", params: new URLSearchParams(qs || "") };
+  }
+  let lastHash = null;
+  function render() {
+    const r = parseHash();
+    const name = views[r.name] ? r.name : "home";
+    const moved = location.hash !== lastHash;
+    lastHash = location.hash;
+    // 물건 목록이 없어도 계산과 더보기는 쓸 수 있어야 한다
+    view.innerHTML = !S.meta && !["calc", "more"].includes(name)
+      ? `<h1>물건을 불러오지 못했습니다</h1><p>인터넷 연결을 확인하고 다시 시도하세요. 계산은 연결 없이도 쓸 수 있습니다.</p><button class="primary" data-act="reload">다시 시도</button>`
+      : views[name](r.params, r.id);
+    const tab = name === "item" ? "find" : name;
+    document.querySelectorAll(".tabs a").forEach((a) => {
+      if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    if (name === "missions") {
+      const ms = missions();
+      if (ms.some((m) => m.unread)) store.set("missions", ms.map((m) => ({ ...m, unread: false })));
+    }
+    $("mission-dot").hidden = !missions().some((m) => m.unread);
+    const bid = view.querySelector('[data-form="bid"]');
+    if (bid) renderBid(bid);
+    if (moved) window.scrollTo(0, 0);
+    // 목록 화면에만 광고. 위험 점검과 계산 화면에는 넣지 않는다
+    window.NativeApp?.setAds(CFG.ads && ["home", "find"].includes(name));
+  }
+
+  // ── 동작 ──
+  const acts = {
+    sort(v) { S.find.sort = v; S.find.shown = PAGE; render(); },
+    more() { S.find.shown += PAGE; render(); },
+    async reload() { await loadData(); showBanner(); render(); },
+    fav(id) {
+      const list = favs(), on = !list.includes(id);
+      if (!store.set("favs", on ? [...list, id] : list.filter((x) => x !== id))) return;
+      render();
+      const it = S.byId.get(id);
+      if (on && window.NativeApp) {
+        window.NativeApp.remind(it).then((ok) => toast(ok ? "관심 물건에 저장하고 마감 하루 전 알림을 예약했습니다." : "관심 물건에 저장했습니다."));
+      } else { window.NativeApp?.unremind(id); toast(on ? "관심 물건에 저장했습니다." : "관심 물건에서 뺐습니다."); }
+    },
+    "mission-add"() {
+      const p = Core.parseQuery(S.find.q, S.items), ms = missions();
+      if (ms.some((m) => m.raw === p.raw)) return toast("이미 맡긴 조건입니다.");
+      if (ms.length >= 10) return toast("조건은 10개까지 맡길 수 있습니다.");
+      const m = { id: String(Date.now()), raw: p.raw, cond: p.cond, labels: p.labels, seen: {}, events: [] };
+      const r = Core.checkMission(m, S.items, now());
+      Object.assign(m, { seen: r.seen, checkedAt: Date.now(), count: r.hits.length });
+      if (!store.set("missions", [...ms, m])) return;
+      toast("조건을 맡았습니다. 다음에 앱을 열면 달라진 점을 알려 드립니다.");
+      location.hash = "#/missions";
+    },
+    "mission-del"(id) { store.set("missions", missions().filter((m) => m.id !== id)); render(); toast("맡긴 조건을 지웠습니다."); },
+    copy(v) { navigator.clipboard?.writeText(v).then(() => toast("관리번호를 복사했습니다."), () => toast(`관리번호: ${v}`)); },
+    async daily(_, el) {
+      const ok = await window.NativeApp.setDaily(el.checked);
+      if (!ok && el.checked) { el.checked = false; toast("기기 설정에서 알림을 허용해 주세요."); }
+      store.set("daily", el.checked);
+    },
+    wipe() {
+      if (!confirm("관심 물건과 맡긴 조건을 모두 지울까요? 되돌릴 수 없습니다.")) return;
+      Object.keys(localStorage).filter((k) => k.startsWith("agent:")).forEach((k) => localStorage.removeItem(k));
+      window.NativeApp?.clearAll(); render(); toast("모두 지웠습니다.");
+    },
+  };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (b && b.type !== "checkbox") acts[b.dataset.act]?.(b.dataset.v, b);
+  });
+  document.addEventListener("change", (e) => { if (e.target.matches("input[type=checkbox][data-act]")) acts[e.target.dataset.act]?.(null, e.target); });
+  document.addEventListener("input", (e) => { const f = e.target.closest('[data-form="bid"]'); if (f) renderBid(f); });
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.dataset.form === "ask") {
+      const q = f.elements.q.value.trim(), next = `#/find?q=${encodeURIComponent(q)}`;
+      f.elements.q.blur();
+      if (location.hash === next) render(); else location.hash = next;
+    } else if (f.dataset.form === "court") renderCourt(f);
+  });
+  document.addEventListener("error", (e) => { if (e.target.classList?.contains("hero-photo")) e.target.remove(); }, true);
+
+  function showBanner() {
+    const b = $("banner"), m = S.meta;
+    const old = m && m.mode === "live" && now() - new Date(m.generatedAt) > 48 * 3600e3;
+    b.hidden = !m || !(m.mode === "sample" || old);
+    b.textContent = m?.mode === "sample" ? "모두 가상의 예시 물건입니다. 실제 입찰 물건이 아닙니다."
+      : "물건 정보가 이틀 넘게 갱신되지 않았습니다. 온비드 원문을 확인하세요.";
+  }
+  window.addEventListener("hashchange", render);
+  loadData().then(() => { showBanner(); render(); });
+})();

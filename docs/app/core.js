@@ -1,0 +1,243 @@
+/* docs/app/core.js
+   화면과 무관한 에이전트 로직. 브라우저(window.Core)와 node 테스트에서 함께 쓴다.
+   전부 기기 안에서 계산하고 어디로도 전송하지 않는다. */
+"use strict";
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.Core = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  const EOK = 100000000;
+  const MAN = 10000;
+
+  // ── 표시 ──
+  function won(n) {
+    if (!n) return "비공개";
+    const eok = Math.floor(n / EOK);
+    const man = Math.round((n % EOK) / MAN);
+    if (man === 10000) return `${(eok + 1).toLocaleString()}억`;
+    if (!eok && !man) return `${Math.round(n).toLocaleString()}원`;
+    return [eok ? `${eok.toLocaleString()}억` : "", man ? `${man.toLocaleString()}만` : ""].filter(Boolean).join(" ");
+  }
+  function signedWon(n) { return n === 0 ? "0원" : (n < 0 ? "-" : "") + won(Math.abs(n)); }
+  function daysLeft(iso, now) {
+    const end = new Date(iso.length > 10 ? iso + ":00+09:00" : iso + "T23:59:00+09:00");
+    if (end < now) return -1;
+    const day = (d) => Math.floor((d.getTime() + 9 * 3600e3) / 86400e3);
+    return day(end) - day(now);
+  }
+  function dday(iso, now) {
+    const d = daysLeft(iso, now);
+    return d < 0 ? "마감" : d === 0 ? "오늘 마감" : `D-${d}`;
+  }
+  function ratio(it) { return it.min && it.appraisal ? it.min / it.appraisal : null; }
+  function gap(it) { return it.market && it.min ? it.market.median - it.min : null; }
+
+  function riskLevel(it) {
+    if (it.flags.some((f) => f.level === "high")) return "high";
+    if (it.flags.length) return "medium";
+    return "none";
+  }
+  const RISK_LABEL = { high: "위험 신호", medium: "주의", none: "발견된 신호 없음" };
+
+  // ── 자연어 → 조건 ──
+  const SIDO = {
+    서울: "서울", 경기: "경기", 인천: "인천", 부산: "부산", 대구: "대구", 광주: "광주", 대전: "대전",
+    울산: "울산", 세종: "세종", 강원: "강원", 충북: "충청북", 충남: "충청남", 전북: "전북", 전남: "전남",
+    경북: "경상북", 경남: "경상남", 제주: "제주",
+  };
+  const SIDO_ALIASES = {
+    전남: ["전라남", "전남"], 전북: ["전라북", "전북"], 광주: ["광주광역", "전남광주"],
+  };
+  const TYPES = [
+    ["아파트", "아파트"], ["오피스텔", "오피스텔"], ["빌라", "빌라"], ["다세대", "빌라"], ["연립", "빌라"],
+    ["단독", "단독주택"], ["다가구", "단독주택"], ["주택", "주택"], ["상가", "상가"], ["공장", "공장/창고"],
+    ["창고", "공장/창고"], ["토지", "토지"], ["땅", "토지"], ["임야", "토지"], ["농지", "토지"],
+  ];
+  const HOUSING = ["아파트", "빌라", "오피스텔", "단독주택"];
+  const EXCLUDES = [
+    ["지분", ["share"], "지분 제외"], ["유치권", ["lien"], "유치권 제외"],
+    ["임차인", ["tenant", "tenant_senior"], "임차인 제외"], ["세입자", ["tenant", "tenant_senior"], "임차인 제외"],
+    ["대항력", ["tenant_senior"], "대항력 임차인 제외"], ["법정지상권", ["superficies"], "법정지상권 제외"],
+    ["분묘", ["grave"], "분묘 제외"], ["농지", ["farm"], "농지 제외"],
+  ];
+
+  // "3억 5천만", "3.5억", "8000만", "8천만원" → 원
+  function parseMoney(s) {
+    const t = s.replace(/[,\s원]/g, "");
+    const m = t.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)천만?)?(?:(\d+)만)?$/);
+    if (!m || (!m[1] && !m[2] && !m[3])) return null;
+    return Math.round((+(m[1] || 0)) * EOK + (+(m[2] || 0)) * 1000 * MAN + (+(m[3] || 0)) * MAN);
+  }
+  const MONEY = "(\\d[\\d.,]*\\s*억(?:\\s*\\d[\\d.,]*\\s*천만?)?(?:\\s*\\d[\\d,]*\\s*만)?|\\d[\\d.,]*\\s*천만|\\d[\\d,]*\\s*만)\\s*원?";
+
+  function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+  function parseQuery(text, items) {
+    const raw = (text || "").trim();
+    let q = raw;
+    const cond = { exclude: [] };
+    const labels = [];
+    const add = (label) => { if (!labels.includes(label)) labels.push(label); };
+    const eat = (s) => { q = q.replace(s, " "); };
+
+    // 제외 조건을 먼저 떼어 내야 '농지 제외'가 '토지 찾기'로 읽히지 않는다
+    const neg = "(?:이|가|은|는|을|를|도|매각|물건|있는)*\\s*(?:것은|거는|건)?\\s*(?:제외|빼|뺀|없는|없이|말고|아닌)[가-힣]*";
+    for (const [word, codes, label] of EXCLUDES) {
+      const re = new RegExp(`${word}(?=(?:\\s*(?:,|와|과|이랑|하고|및)?\\s*(?:지분|유치권|임차인|세입자|대항력|법정지상권|분묘|농지))*\\s*${neg})`);
+      if (re.test(q)) { cond.exclude.push(...codes); add(label); }
+    }
+    if (cond.exclude.length) {
+      const words = EXCLUDES.map((e) => e[0]).join("|");
+      eat(new RegExp(`(?:(?:${words})\\s*(?:,|와|과|이랑|하고|및)?\\s*)+${neg}`, "g"));
+    }
+    if (/(위험|고위험)[^,]{0,6}(제외|빼|없는|낮은|적은)|안전한|저위험/.test(q)) {
+      cond.noHigh = true; add("위험 신호 있는 물건 제외");
+      eat(/(고?위험[^,]{0,6}(제외|빼|없는|낮은|적은)[가-힣]*|안전한|저위험)/);
+    }
+
+    let m = q.match(new RegExp(`${MONEY}\\s*(?:에서|부터|~|-)\\s*${MONEY}`));
+    if (m) {
+      cond.minPrice = parseMoney(m[1]); cond.maxPrice = parseMoney(m[2]);
+      add(`최저가 ${won(cond.minPrice)}~${won(cond.maxPrice)}`); eat(m[0]);
+    } else if ((m = q.match(new RegExp(`${MONEY}\\s*(이상|넘는|초과)`)))) {
+      cond.minPrice = parseMoney(m[1]); add(`최저가 ${won(cond.minPrice)} 이상`); eat(m[0]);
+    } else if ((m = q.match(new RegExp(`${MONEY}\\s*(이하|미만|아래|안쪽|까지|이내|으로|로|짜리)?`)))) {
+      cond.maxPrice = parseMoney(m[1]); add(`최저가 ${won(cond.maxPrice)} 이하`); eat(m[0]);
+    }
+    if ((m = q.match(/(\d+)\s*(?:번|회)\s*(?:이상)?\s*유찰|유찰\s*(\d+)\s*(?:번|회)/))) {
+      cond.minFail = +(m[1] || m[2]); add(`유찰 ${cond.minFail}회 이상`); eat(m[0]);
+    } else if (/유찰/.test(q)) { cond.minFail = 1; add("유찰 1회 이상"); eat(/유찰(된|한)?/); }
+    if ((m = q.match(/(\d+)\s*일\s*(?:이내|안|내)/))) {
+      cond.maxDays = +m[1]; add(`${m[1]}일 안에 마감`); eat(m[0]);
+    } else if (/이번\s*주|임박|곧\s*마감/.test(q)) {
+      cond.maxDays = 7; add("7일 안에 마감"); eat(/이번\s*주|(마감\s*)?임박(한)?|곧\s*마감/);
+    }
+    if ((m = q.match(/감정가(?:의|보다|대비)?\s*(\d{2})\s*(?:%|퍼센트|프로)\s*(?:이하|아래)?/))) {
+      cond.maxRatio = +m[1] / 100; add(`감정가의 ${m[1]}% 이하`); eat(m[0]);
+    } else if (/반값|절반/.test(q)) { cond.maxRatio = 0.5; add("감정가의 50% 이하"); eat(/반값|절반/); }
+    if (/시세보다|저평가|시세\s*차익|차익/.test(q)) {
+      cond.underMarket = true; add("최근 실거래 중앙값보다 최저가가 낮음");
+      eat(/시세보다\s*(싼|낮은|저렴한)?|저평가(된)?|시세\s*차익|차익(이)?\s*(큰|많은)?/);
+    }
+
+    for (const [k, v] of Object.entries(SIDO)) {
+      const re = new RegExp(`${k}(특별자치도|특별자치시|특별시|광역시|도|시)?(?![가-힣]*동)`);
+      if (re.test(q)) { cond.sido = k; add(k); eat(re); break; }
+      if (q.includes(v)) { cond.sido = k; add(k); eat(new RegExp(v + "도?")); break; }
+    }
+    // 시군구·동은 실제 물건에 있는 이름만 인식한다
+    const parts = new Set();
+    (items || []).forEach((it) => `${it.sigungu} ${it.dong}`.split(" ").forEach((p) => p.length > 1 && parts.add(p)));
+    for (const p of [...parts].sort((a, b) => b.length - a.length)) {
+      const short = p.length > 2 ? p.replace(/(시|군|구|읍|면|동|리)$/, "") : p;
+      const re = new RegExp(`(^|\\s)(${escapeRe(p)}|${escapeRe(short)})(?=\\s|에|의|쪽|$)`);
+      if (re.test(q)) { cond.area = p; add(p); eat(re); break; }
+    }
+    for (const [word, type] of TYPES) {
+      if (q.includes(word)) { cond.type = type; add(type === "주택" ? "주거용 전체" : type); eat(new RegExp(word + "들?")); break; }
+    }
+
+    const rest = q.replace(/찾아\s*(줘|주세요|봐)?|보여\s*(줘|주세요)?|알려\s*(줘|주세요)?|추천\s*(해\s*줘|해)?|물건|매물|경매|공매|싼|저렴한|괜찮은|좋은|중에서|중|에서|에|의|만|인|된|있는|나온|것|거|조건|으로|이하|좀|요/g, " ")
+      .replace(/[,.?!~]/g, " ").replace(/\s+/g, " ").trim();
+    return { raw, cond, labels, rest };
+  }
+
+  function matches(it, cond, now) {
+    if (daysLeft(it.end, now) < 0) return false;
+    if (cond.sido) {
+      const names = SIDO_ALIASES[cond.sido] || [SIDO[cond.sido]];
+      if (!names.some((n) => it.sido.startsWith(n))) return false;
+    }
+    if (cond.area && !`${it.sigungu} ${it.dong}`.split(" ").includes(cond.area)) return false;
+    if (cond.type === "주택" ? !HOUSING.includes(it.type) : cond.type && it.type !== cond.type) return false;
+    // 최저가 비공개(0) 물건은 가격 조건을 만족한다고 볼 수 없다
+    if ((cond.maxPrice || cond.minPrice) && !it.min) return false;
+    if (cond.maxPrice && it.min > cond.maxPrice) return false;
+    if (cond.minPrice && it.min < cond.minPrice) return false;
+    if (cond.minFail && it.fail < cond.minFail) return false;
+    if (cond.maxDays != null && daysLeft(it.end, now) > cond.maxDays) return false;
+    if (cond.maxRatio && !(ratio(it) !== null && ratio(it) <= cond.maxRatio)) return false;
+    if (cond.underMarket && !(gap(it) > 0)) return false;
+    if (cond.noHigh && riskLevel(it) === "high") return false;
+    return !(cond.exclude || []).some((c) => it.flags.some((f) => f.code === c));
+  }
+
+  const SORTS = {
+    end: { label: "마감 빠른순", fn: (a, b) => a.end.localeCompare(b.end) },
+    ratio: { label: "감정가 대비 낮은순", fn: (a, b) => (ratio(a) ?? 9) - (ratio(b) ?? 9) },
+    gap: { label: "시세와 차이 큰순", fn: (a, b) => (gap(b) ?? -Infinity) - (gap(a) ?? -Infinity) || 0 },
+    price: { label: "최저가 낮은순", fn: (a, b) => (a.min || Infinity) - (b.min || Infinity) || 0 },
+  };
+
+  // ── 감시 임무: 지난번 확인한 상태와 비교 ──
+  function checkMission(mission, items, now) {
+    const seen = mission.seen || {};
+    const hits = items.filter((it) => matches(it, mission.cond, now));
+    const first = !mission.checkedAt;
+    const events = [];
+    for (const it of hits) {
+      const before = seen[it.id];
+      if (before === undefined) { if (!first) events.push({ kind: "new", id: it.id }); }
+      else if (it.min && before && it.min < before) events.push({ kind: "drop", id: it.id, from: before, to: it.min });
+    }
+    // 이번 조건에서 빠진 물건의 기록도 남겨 두어야 다시 들어왔을 때 '새 물건'으로 오인하지 않는다
+    const live = new Set(items.map((i) => i.id));
+    const nextSeen = {};
+    for (const [id, p] of Object.entries(seen)) if (live.has(id)) nextSeen[id] = p;
+    hits.forEach((it) => { nextSeen[it.id] = it.min; });
+    return { hits, events, seen: nextSeen };
+  }
+
+  // ── 입찰 상한: 목표 수익을 지키는 최대 입찰가 ──
+  // 매도금액 - 매도비용 = 입찰가 + 취득세 + 대출이자 + 고정비 + 인수금액 + 목표수익
+  function bidCeiling(p) {
+    const n = (v) => (Number.isFinite(+v) ? +v : 0);
+    const net = n(p.sale) * (1 - n(p.sellRate) / 100);
+    const fixed = n(p.repair) + n(p.evict) + n(p.takeover) + n(p.etc);
+    const perBid = 1 + n(p.taxRate) / 100 + (n(p.ltv) / 100) * (n(p.interest) / 100) * (n(p.months) / 12);
+    const max = Math.max(0, Math.floor((net - fixed - n(p.profit)) / perBid / 10000) * 10000);
+    const breakeven = Math.max(0, Math.floor((net - fixed) / perBid / 10000) * 10000);
+    return {
+      max, breakeven, fixed,
+      profitAt: (bid) => Math.round(net - fixed - bid * perBid),
+      tax: Math.round(max * n(p.taxRate) / 100),
+      interest: Math.round(max * (perBid - 1 - n(p.taxRate) / 100)),
+      cash: Math.round(max * (1 - n(p.ltv) / 100) + max * (perBid - 1) + fixed),
+    };
+  }
+
+  // ── 직접 입력 점검 (법원경매 물건용) ──
+  function checkManual(f) {
+    const flags = [], todo = [];
+    const add = (level, title, why) => flags.push({ code: "manual", level, title, why, evidence: "직접 입력한 내용" });
+    if (f.tenant === "yes") {
+      if (f.moveIn && f.base) {
+        if (f.moveIn < f.base) {
+          const partial = f.claim !== "yes";
+          add("high", "대항력 있는 임차인 가능성",
+            partial ? "전입일이 말소기준권리보다 빠르고 배당요구가 확인되지 않았습니다. 보증금 전액을 떠안을 수 있습니다."
+              : "전입일이 말소기준권리보다 빠릅니다. 배당요구를 했더라도 못 받은 보증금은 낙찰자가 떠안을 수 있습니다.");
+        } else add("medium", "후순위 임차인으로 보임", "보증금 인수 가능성은 낮아 보이지만 점유와 인도 협의가 필요합니다. 전입세대확인서로 날짜를 다시 확인하세요.");
+      } else {
+        add("medium", "임차인 권리 순서를 판단할 수 없음", "전입일과 말소기준권리일이 모두 있어야 비교할 수 있습니다.");
+        todo.push(f.moveIn ? "등기부등본에서 가장 빠른 (근)저당, 압류, 가압류, 경매개시결정 날짜 확인" : "매각물건명세서에서 임차인 전입일 확인");
+      }
+    } else if (f.tenant !== "no") todo.push("매각물건명세서와 전입세대확인서로 임차인 확인");
+    const extra = {
+      share: ["high", "지분 매각", "일부 지분만 사는 물건입니다. 단독 사용과 처분, 대출이 어렵습니다."],
+      lien: ["high", "유치권 신고", "성립하면 공사대금 등을 부담할 수 있습니다. 점유 시점과 채권 근거를 확인하세요."],
+      superficies: ["high", "법정지상권 가능성", "토지를 사도 그 위 건물 때문에 사용이 제한될 수 있습니다."],
+      injunction: ["high", "선순위 가처분 또는 가등기", "낙찰 후 소유권을 잃을 수 있는 유형입니다. 전문가 확인 전에는 입찰을 보류하세요."],
+      farm: ["medium", "농지취득자격증명 필요", "기한 안에 제출하지 못하면 매각이 불허되고 보증금을 잃을 수 있습니다."],
+      resale: ["medium", "재매각", "앞선 낙찰자가 잔금을 내지 않은 물건입니다. 이유를 찾고 입찰보증금 비율을 확인하세요."],
+    };
+    (f.extra || []).forEach((k) => extra[k] && add(...extra[k]));
+    flags.sort((a, b) => (a.level !== "high") - (b.level !== "high"));
+    todo.push("등기부등본을 입찰 직전에 다시 발급해 새 권리가 생겼는지 확인", "관리사무소에서 체납 관리비 확인", "현장에서 점유 상태 확인");
+    const takeover = f.tenant === "yes" && f.moveIn && f.base && f.moveIn < f.base ? (+f.deposit || 0) : 0;
+    return { flags, todo, takeover };
+  }
+
+  return { won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+    checkMission, bidCeiling, checkManual, HOUSING };
+});

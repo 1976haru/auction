@@ -11,7 +11,6 @@ mock_molit_api 와 동일한 시그니처:
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
 from typing import Any
 
 from core.config import PUBLIC_DATA_KEY
@@ -48,7 +47,7 @@ def fetch_trades(address: str, item_type: str, area_m2: float = 0,
         log.warning("[molit_real] PUBLIC_DATA_KEY 없음 -> 빈 결과")
         return []
     if item_type not in ("아파트", "빌라", "오피스텔"):
-        # 국토부 API는 아파트/빌라만 지원. 그 외는 빈 결과.
+        # 매매 실거래 API 를 연결한 종류만 지원. 그 외는 빈 결과.
         log.info(f"[molit_real] {item_type} 미지원 - 빈 결과")
         return []
 
@@ -71,10 +70,9 @@ def fetch_trades(address: str, item_type: str, area_m2: float = 0,
 
     try:
         from modules.price.molit_api import (
-            APT_URL,
-            VILLA_URL,
             fetch_apt_trades,
             get_region_code,
+            recent_months,
         )
     except ImportError as e:
         log.warning(f"[molit_real] molit_api import 실패: {e}")
@@ -86,11 +84,9 @@ def fetch_trades(address: str, item_type: str, area_m2: float = 0,
         return []
 
     out: list[dict] = []
-    now = datetime.now()
-    for i in range(months_back):
-        ym = (now - timedelta(days=30 * i)).strftime("%Y%m")
+    for ym in recent_months(months_back):
         try:
-            trades = fetch_apt_trades(region_code, ym)
+            trades = fetch_apt_trades(region_code, ym, item_type)
         except Exception as e:
             log.warning(f"[molit_real] {ym} 조회 실패: {e}")
             continue

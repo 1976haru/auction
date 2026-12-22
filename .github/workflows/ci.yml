@@ -43,6 +43,9 @@ jobs:
       - name: Run pytest (with coverage)
         run: python -m pytest tests/ --tb=short --cov=core --cov=modules --cov=agents --cov-report=term-missing
 
+      - name: App agent logic tests
+        run: node --test tests/app_core.test.cjs
+
       - name: Validate static dashboard export
         run: python scripts/validate_static_dashboard.py --export
 

@@ -1,0 +1,22 @@
+{
+  "name": "auction-agent-mobile",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "web": "node scripts/build-web.mjs",
+    "web:release": "node scripts/build-web.mjs --release",
+    "sync": "npm run web && cap sync android",
+    "sync:release": "npm run web:release && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^9.1.2",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "esbuild": "^0.27.0"
+  }
+}

@@ -61,15 +61,21 @@ jobs:
       - name: Validate static dashboard JSON / RSS
         run: python scripts/validate_static_dashboard.py
 
+      # 앱용 실데이터. 키가 없으면 건너뛰고, 수집에 실패하면 어제 파일을 그대로 둔다
+      - name: Refresh app listings (Onbid + MOLIT)
+        if: env.PUBLIC_DATA_SERVICE_KEY != ''
+        continue-on-error: true
+        run: python scripts/export_app_data.py
+
       - name: Commit refreshed static dashboard JSON / feed
         run: |
-          if git diff --quiet docs/data/mock_dashboard.json docs/feed.xml; then
+          if git diff --quiet docs/data/mock_dashboard.json docs/feed.xml docs/app/data/listings.json; then
             echo "no changes — skipping commit"
             exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/mock_dashboard.json docs/feed.xml
+          git add docs/data/mock_dashboard.json docs/feed.xml docs/app/data/listings.json
           git commit -m "chore(docs): refresh static dashboard JSON + RSS [skip ci]"
           git push origin HEAD:${GITHUB_REF_NAME}
 

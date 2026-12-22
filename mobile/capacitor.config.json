@@ -1,0 +1,14 @@
+{
+  "appId": "com.haru.auctionagent",
+  "appName": "경매에이전트",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_notice",
+      "iconColor": "#0F6B5C"
+    }
+  }
+}
