@@ -7,7 +7,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const now = () => new Date();
   const PAGE = 30;
-  const S = { items: [], byId: new Map(), meta: null, error: "", find: { q: "", sort: "end", shown: PAGE } };
+  const S = { items: [], byId: new Map(), meta: null, find: { q: "", sort: "end", shown: PAGE } };
 
   // ── 기기 안 저장소 ──
   const store = {
@@ -28,26 +28,45 @@
   }
 
   // ── 데이터 ──
-  async function fetchJson(url) {
-    const r = await fetch(url, { cache: "no-cache" });
+  const LAST = "agent-last-data"; // 앱에서 마지막으로 받은 목록. 인터넷이 끊겼을 때 설치 당시 자료보다 먼저 쓴다
+  async function readData(r) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
     if (d.schema !== 1 || !Array.isArray(d.items)) throw new Error("알 수 없는 데이터 형식");
+    d.items = d.items.filter(Core.validItem); // 한 건이 깨져도 나머지는 보여 준다
+    if (!d.items.length) throw new Error("볼 수 있는 물건 없음");
     return d;
   }
+  const fetchData = (url) => fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(15000) });
+  async function fetchRemote() {
+    const r = await fetchData(CFG.remoteDataUrl), copy = r.clone();
+    const d = await readData(r);
+    try { await (await caches.open(LAST)).put(CFG.remoteDataUrl, copy); } catch (e) { console.warn("cache", e); }
+    return d;
+  }
+  async function readLast() {
+    const r = await (await caches.open(LAST)).match(CFG.remoteDataUrl);
+    if (!r) throw new Error("저장된 목록 없음");
+    return readData(r);
+  }
+  let loadedAt = 0;
   async function loadData() {
-    const urls = window.NativeApp ? [CFG.remoteDataUrl, CFG.dataUrl] : [CFG.dataUrl];
+    loadedAt = Date.now();
+    const bundled = async () => readData(await fetchData(CFG.dataUrl));
     let data = null;
-    for (const u of urls) {
-      try { data = await fetchJson(u); break; } catch (e) { S.error = String(e.message || e); }
+    for (const get of window.NativeApp ? [fetchRemote, readLast, bundled] : [bundled]) {
+      try { data = await get(); break; } catch (e) { console.warn("data", String(e.message || e)); }
     }
     if (!data) return;
-    S.error = "";
     if (data.mode === "sample") shiftSample(data);
     S.meta = data;
     S.items = data.items.filter((i) => Core.daysLeft(i.end, now()) >= 0);
     S.byId = new Map(S.items.map((i) => [i.id, i]));
-    runMissions();
+    // 지난번보다 오래된 자료로 비교하면 다음에 이미 본 물건을 새 물건으로 알리게 된다
+    if (data.generatedAt >= store.get("checkedData", "")) {
+      runMissions();
+      store.set("checkedData", data.generatedAt);
+    }
   }
   // 예시 물건은 만든 날 기준 날짜라 오늘 기준으로 밀어 준다. 실데이터는 절대 손대지 않는다.
   function shiftSample(data) {
@@ -361,7 +380,7 @@
     wipe() {
       if (!confirm("관심 물건과 맡긴 조건을 모두 지울까요? 되돌릴 수 없습니다.")) return;
       Object.keys(localStorage).filter((k) => k.startsWith("agent:")).forEach((k) => localStorage.removeItem(k));
-      window.NativeApp?.clearAll(); render(); toast("모두 지웠습니다.");
+      window.NativeApp?.clearAll(); window.caches?.delete(LAST); render(); toast("모두 지웠습니다.");
     },
   };
   document.addEventListener("click", (e) => {
@@ -389,5 +408,12 @@
       : "물건 정보가 이틀 넘게 갱신되지 않았습니다. 온비드 원문을 확인하세요.";
   }
   window.addEventListener("hashchange", render);
+  // 앱을 닫지 않고 다시 열어도 새 자료와 비교한다. 입력 중인 계산 화면은 다시 그리지 않는다
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || Date.now() - loadedAt < 30 * 60e3) return;
+    await loadData(); showBanner();
+    if (parseHash().name !== "calc" && !view.contains(document.activeElement)) render();
+    else $("mission-dot").hidden = !missions().some((m) => m.unread);
+  });
   loadData().then(() => { showBanner(); render(); });
 })();

@@ -171,3 +171,61 @@ def test_write_also_makes_small_meta_for_home_page(tmp_path):
     meta = json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))
     assert meta == {"mode": "sample", "generatedAt": "2026-12-22T20:00+09:00", "count": 2}
     assert out.exists() and not list(tmp_path.glob("*.tmp"))
+
+
+def test_full_export_from_fake_public_api(monkeypatch, tmp_path):
+    """HTTP 응답만 가짜로 두고 수집, 상세, 시세, 파일 저장까지 실제 코드로 돌린다."""
+    import modules.price.molit_api as molit
+    import modules.public_sale.onbid_client as oc
+    import scripts.export_app_data as ex
+
+    rows = [{**RAW, "cltrMngNo": f"2026-{n:05d}-001"} for n in range(250)]
+    rows[3] = {**rows[3], "cltrBidEndDt": "202001011700"}   # 이미 마감
+    rows[4] = {**rows[4], "cltrBidEndDt": ""}               # 마감일 없음
+    calls = {"list": 0, "detail": 0, "trade": 0}
+    trade = "".join(
+        f"<item><aptNm>매탄</aptNm><umdNm>매탄동</umdNm><excluUseAr>59.8</excluUseAr><dealAmount>{p}</dealAmount>"
+        "<dealYear>2026</dealYear><dealMonth>12</dealMonth><dealDay>1</dealDay><floor>5</floor></item>"
+        for p in ("40,000", "41,000", "42,000"))
+
+    class Resp:
+        def __init__(self, status=200, data=None, text=""):
+            self.status_code, self._data, self.text = status, data, text or json.dumps(data)
+
+        def json(self):
+            return self._data
+
+    def ok(items, total):
+        return Resp(data={"response": {"header": {"resultCode": "00"}, "body": {"items": {"item": items}, "totalCount": total}}})
+
+    def fake_get(url, params, timeout):
+        if url == oc.LIST_URL:
+            calls["list"] += 1
+            if calls["list"] == 2:
+                return Resp(status=500, data={})  # 둘째 쪽이 한 번 실패
+            start = (params["pageNo"] - 1) * params["numOfRows"]
+            return ok(rows[start:start + params["numOfRows"]], len(rows))
+        if url == oc.DETAIL_URL:
+            calls["detail"] += 1
+            return Resp(status=500, data={}) if calls["detail"] == 1 else ok(
+                {"cltrMngNo": params["cltrMngNo"], "pytnMtrsCont": "유치권 신고 있음, 점유자 홍길동"}, 1)
+        calls["trade"] += 1
+        return Resp(text=f"<response><header><resultCode>000</resultCode></header><body><items>{trade}</items></body></response>")
+
+    monkeypatch.setattr(oc.requests, "get", fake_get)
+    for mod in (oc, molit):
+        monkeypatch.setattr(mod, "PUBLIC_DATA_KEY", "k")
+    monkeypatch.setattr(ex.config, "PUBLIC_DATA_KEY", "k")
+    monkeypatch.setattr(ex, "RETRY_WAITS", (0, 0))
+    out = tmp_path / "listings.json"
+    monkeypatch.setattr(ex.write, "__defaults__", (out,))
+    monkeypatch.setattr("sys.argv", ["export_app_data.py", "--max-details", "20"])
+
+    assert ex.main() == 0
+    text = out.read_text(encoding="utf-8")
+    data = json.loads(text)
+    assert data["mode"] == "live" and len(data["items"]) == 248
+    assert calls == {"list": 4, "detail": 20, "trade": 6}, "같은 지역 시세는 한 번만 받는다"
+    assert all(i["market"]["median"] == 410000000 for i in data["items"])
+    assert sum(any(f["code"] == "lien" for f in i["flags"]) for i in data["items"]) >= 17
+    assert "홍길동" not in text

@@ -19,6 +19,10 @@
     return [eok ? `${eok.toLocaleString()}억` : "", man ? `${man.toLocaleString()}만` : ""].filter(Boolean).join(" ");
   }
   function signedWon(n) { return n === 0 ? "0원" : (n < 0 ? "-" : "") + won(Math.abs(n)); }
+  function validItem(it) {
+    return !!it && [it.id, it.name, it.end, it.sido, it.sigungu, it.dong].every((v) => typeof v === "string") && !!it.id
+      && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(it.end) && Array.isArray(it.flags) && Array.isArray(it.unknowns);
+  }
   function daysLeft(iso, now) {
     const end = new Date(iso.length > 10 ? iso + ":00+09:00" : iso + "T23:59:00+09:00");
     if (end < now) return -1;
@@ -258,6 +262,6 @@
     return { flags, todo, takeover };
   }
 
-  return { won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+  return { validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
     today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

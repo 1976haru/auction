@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -32,6 +33,18 @@ KST = timezone(timedelta(hours=9))
 PAGE_SIZE = 100
 MARKET_MONTHS = 6
 SCHEMA = 1
+RETRY_WAITS = (3, 10)
+
+
+def _list_page(page: int) -> tuple[list[dict], int]:
+    """일시 오류 한 번에 하루치 갱신을 통째로 놓치지 않도록 두 번 더 시도한다."""
+    for wait in RETRY_WAITS:
+        try:
+            return onbid_client.fetch_list_page(page, PAGE_SIZE)
+        except onbid_client.OnbidApiError as e:
+            log.warning(f"[앱데이터] 목록 {page}쪽 재시도: {e}")
+            time.sleep(wait)
+    return onbid_client.fetch_list_page(page, PAGE_SIZE)
 
 
 def collect_raw(max_items: int) -> tuple[list[dict], int]:
@@ -40,7 +53,7 @@ def collect_raw(max_items: int) -> tuple[list[dict], int]:
     seen: set[str] = set()
     page, total = 1, 0
     while len(rows) < max_items:
-        items, total = onbid_client.fetch_list_page(page, PAGE_SIZE)
+        items, total = _list_page(page)
         if not items:
             break
         for it in items:

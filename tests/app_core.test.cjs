@@ -94,3 +94,9 @@ test("입찰 달력", () => {
   assert.equal(C.monthWeeks("2028-02").flat().filter(Boolean).length, 29);
   assert.deepEqual([...C.groupByEnd([base, { ...base, id: "z", end: "2026-12-25T10:00" }]).values()].map((v) => v.length), [2]);
 });
+
+test("깨진 물건은 걸러 낸다", () => {
+  const ok = { ...base, name: "아파트", unknowns: [] };
+  assert.ok(C.validItem(ok));
+  for (const bad of [null, {}, { ...ok, end: "" }, { ...ok, end: null }, { ...ok, flags: undefined }, { ...ok, dong: null }]) assert.ok(!C.validItem(bad));
+});
