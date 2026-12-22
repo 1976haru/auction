@@ -101,7 +101,7 @@
     const lv = Core.riskLevel(it);
     const names = (it.flags.find((f) => f.level === lv) || it.flags[0])?.title;
     const more = it.flags.length > 1 ? ` 외 ${it.flags.length - 1}건` : "";
-    return `<span class="risk ${lv}">${lv === "none" ? "발견된 위험 신호 없음" : `${Core.RISK_LABEL[lv]}: ${esc(names)}${more}`}</span>`;
+    return `<span class="risk ${lv}">${lv === "none" ? "발견된 위험 신호 없음" : lv === "unchecked" ? "권리 확인 전" : `${Core.RISK_LABEL[lv]}: ${esc(names)}${more}`}</span>`;
   }
   // 사진이 없거나 내려받지 못하면 종류 그림으로 대신한다
   const ICONS = {
@@ -216,17 +216,30 @@
       return `<a class="lv${n ? Math.ceil((n / top) * 3) : 0}" href="#/map?${esc(query(c.params, { sido: k, area: "" }))}" aria-label="${k} ${n}건"><rect x="${x - 23}" y="${y - 19}" width="46" height="38" rx="10"/><text x="${x}" y="${y - 4}">${k}</text><text class="n" x="${x}" y="${+y + 13}">${n > 999 ? "999+" : n}</text></a>`;
     }).join(""), "전국 지도, 지역별 물건 수")(up);
   }
-  function areaMap(items, sido) {
-    const pts = items.filter((i) => Number.isFinite(i.lat) && Number.isFinite(i.lng)).slice(0, 40);
+  // 물건이 많으면 시군구, 그다음 동으로 묶어 한 표시로 보여 준다
+  function clusters(pts, params) {
+    if (pts.length <= 10) return pts.map((i) => ({ ...i, one: i }));
+    const by = new Set(pts.map((i) => i.sigungu)).size > 1 ? "sigungu" : "dong", groups = new Map();
+    pts.forEach((i) => groups.set(i[by], [...(groups.get(i[by]) || []), i]));
+    const mean = (g, k) => g.reduce((s, i) => s + i[k], 0) / g.length;
+    return [...groups].map(([name, g]) => (g.length === 1 ? { ...g[0], one: g[0] } : { name, n: g.length, lat: mean(g, "lat"), lng: mean(g, "lng"), court: g.every(isCourt),
+      href: by === "sigungu" ? `#/map?${query(params, { area: name })}` : `#/find?${query(params, { area: name })}` })).sort((a, b) => (b.n || 1) - (a.n || 1)).slice(0, 26);
+  }
+  function areaMap(items, sido, params) {
+    const pts = clusters(items.filter((i) => Number.isFinite(i.lat) && Number.isFinite(i.lng)), params);
     if (!pts.length) return "";
-    const xs = pts.map((i) => i.lng), ys = pts.map((i) => i.lat), H = 330, mid = (a) => (Math.max(...a) + Math.min(...a)) / 2, span = (a) => Math.max(...a) - Math.min(...a);
-    const k = Math.min(1600, 220 / Math.max(span(xs) * 0.81, 0.01), 200 / Math.max(span(ys), 0.01)), placed = [];
+    const xs = pts.map((i) => i.lng), ys = pts.map((i) => i.lat), many = pts.some((i) => i.n), H = many ? 400 : 330, mid = (a) => (Math.max(...a) + Math.min(...a)) / 2, span = (a) => Math.max(...a) - Math.min(...a);
+    const k = Math.min(1600, (many ? 280 : 220) / Math.max(span(xs) * 0.81, 0.01), (many ? 340 : 200) / Math.max(span(ys), 0.01)), placed = [];
     return mapSvg(H, k, mid(xs), mid(ys), (at) => pts.map((i) => {
-      const [x, y0] = at(i.lng, i.lat).map(Number); let y = y0;
-      while (placed.some(([a, b]) => Math.abs(a - x) < 80 && Math.abs(b - y) < 44)) y += 4;
-      placed.push([x, y]);
-      const short = i.min >= 1e8 ? `${(i.min / 1e8).toFixed(1)}억` : Core.won(i.min);
-      return `<a class="pin ${isCourt(i) ? "court" : "onbid"}" href="#/item/${encodeURIComponent(i.id)}" aria-label="${esc(i.name)} ${Core.won(i.min)}"><path d="M${x} ${y0}V${y}"/><circle cx="${x}" cy="${y0}" r="4"/><rect x="${x - 38}" y="${y - 20}" width="76" height="40" rx="10"/><text x="${x}" y="${y - 4}">${esc((i.sigungu.split(" ").pop() || i.dong).slice(0, 5))}</text><text class="n" x="${x}" y="${y + 13}">${short}</text></a>`;
+      const [x0, y0] = at(i.lng, i.lat).map(Number), w = i.one ? 68 : 54, h = many ? 33 : 36;
+      // 겹치지 않는 가장 가까운 자리를 찾는다
+      const free = ([a, b]) => a >= w / 2 && a <= MAP_W - w / 2 && b >= h / 2 && b <= H - h / 2 && !placed.some(([p, q, v]) => Math.abs(p - a) < (v + w) / 2 + 2 && Math.abs(q - b) < h + 2);
+      let spot = [x0, y0];
+      for (let r = 0; r < 200 && !free(spot); r += 6) for (let t = 0; t < 16 && !free(spot); t++) spot = [x0 + r * Math.cos((t * Math.PI) / 8), y0 + r * Math.sin((t * Math.PI) / 8)];
+      const [x, y] = spot.map((v) => +v.toFixed(1)); placed.push([x, y, w]);
+      const it = i.one, price = it && (it.min >= 1e8 ? `${(it.min / 1e8).toFixed(1)}억` : Core.won(it.min));
+      const title = (it ? it.sigungu.split(" ").pop() || it.dong : i.name.split(" ").pop()).slice(0, 5);
+      return `<a class="pin ${(it ? isCourt(it) : i.court) ? "court" : "onbid"}" href="${esc(it ? `#/item/${encodeURIComponent(it.id)}` : i.href)}" aria-label="${esc(i.name)} ${it ? Core.won(it.min) : `${i.n}건`}">${many ? "" : `<path d="M${x0} ${y0}L${x} ${y}"/><circle cx="${x0}" cy="${y0}" r="3"/>`}<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="9"/><text x="${x}" y="${y - 3}">${esc(title)}</text><text class="n" x="${x}" y="${y + 13}">${it ? price : `${i.n}건`}</text></a>`;
     }).join(""), `${sido} 물건 위치`)(0);
   }
 
@@ -246,6 +259,7 @@
         <nav class="kinds" aria-label="종류별로 찾기">${TYPES.map((t) => `<a href="#/find?${esc(query([], { type: t }))}">${svg(ICONS[t])}${t}</a>`).join("")}<a href="#/map?q=">${svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>')}지도</a></nav>
         ${news.length ? `<h2>맡긴 일 보고</h2>${news.map(reportHtml).join("")}` : ""}
         ${fav.length ? `<div class="row between head"><h2>관심 물건</h2>${fav.length > 1 ? `<a class="btn text" href="#/compare">나란히 비교</a>` : ""}</div>${listHtml(fav.slice(0, 5))}` : ""}
+        <a class="report guide" href="#/guide"><b>경매가 처음이신가요?</b><span class="sub">물건 고르기부터 열쇠 받기까지 6단계로 알려 드립니다.</span></a>
         ${deals.length ? `<h2>시세보다 싼 물건</h2><p class="sub">떠안을 보증금까지 더해 비교했고, 높은 위험 신호가 있는 물건은 뺐습니다.</p>${listHtml(deals)}` : ""}
         <div class="row between head"><h2>입찰이 가까운 물건</h2><a class="btn text" href="#/calendar">입찰 달력</a></div>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}
         ${news.length ? "" : ms.length ? `<h2>맡긴 일</h2><div class="report"><p>맡긴 조건 ${ms.length}개를 확인했습니다. 새로 나온 물건이나 가격 인하는 없습니다.</p><a href="#/missions">맡긴 일 보기</a></div>`
@@ -274,10 +288,10 @@
     map(params) {
       const c = criteria(params), wide = { ...c.cond, sido: undefined, area: undefined }, sel = c.cond.sido;
       const counts = Object.fromEntries(Core.SIDO_KEYS.map((k) => [k, count({ ...wide, sido: k })])), areas = sel ? areasOf(c.cond) : [];
-      const hits = sel ? S.items.filter((i) => Core.matches(i, c.cond, now())).sort(Core.SORTS.end.fn) : [], pins = sel ? areaMap(hits, sel) : "";
+      const hits = sel ? S.items.filter((i) => Core.matches(i, c.cond, now())).sort(Core.SORTS.end.fn) : [], pins = sel ? areaMap(hits, sel, c.params) : "";
       return `<h1>지도에서 찾기</h1>${srcSwitch("map", c)}${filterHtml(c)}${viewSwitch("map", c.params)}
         ${sel ? `<div class="row between head"><h2>${esc(sel)} ${hits.length.toLocaleString()}건</h2><a class="btn text" href="#/map?${esc(query(c.params, { sido: "", area: "" }))}">전국 보기</a></div>
-          ${pins ? `${pins}<p class="note">가격을 누르면 물건으로 갑니다. 동네 정도만 맞춘 대략적인 위치입니다.</p>` : ""}
+          ${pins ? `${pins}<p class="note">표시를 누르면 그 지역이나 물건으로 갑니다. 동네 정도만 맞춘 대략적인 위치입니다.</p>` : ""}
           ${areas.length > 1 ? `<div class="chips">${areas.map(([a, n]) => `<a class="btn chip" href="#/map?${esc(query(c.params, { sido: sel, area: a === c.cond.area ? "" : a }))}" ${a === c.cond.area ? 'aria-current="true"' : ""}>${esc(a)} ${n}</a>`).join("")}</div>` : ""}
           ${hits.length ? listHtml(hits.slice(0, PAGE)) : `<p class="empty">이 지역에는 조건에 맞는 물건이 없습니다.</p>`}
           ${hits.length > PAGE ? `<p><a class="btn wide" href="#/find?${esc(query(c.params))}">목록에서 모두 보기</a></p>` : ""}`
@@ -331,10 +345,10 @@
           <a class="btn primary" href="#/calc?item=${encodeURIComponent(it.id)}">입찰 상한 계산</a></div>
         <div class="chips jump" role="group" aria-label="항목 바로 가기">${secs.map(([k, t]) => `<button class="chip" data-act="jump" data-v="${k}">${t}</button>`).join("")}</div>
         <h2 id="s-risk" tabindex="-1">먼저 확인할 위험 ${it.flags.length || ""}</h2>
-        ${it.flags.length ? `<ul class="list">${it.flags.map(flagHtml).join("")}</ul>` : `<div class="panel"><p>제공된 정보에서는 위험 신호를 찾지 못했습니다. 안전하다는 뜻은 아니며 아래 항목은 직접 확인해야 합니다.</p></div>`}
+        ${it.flags.length ? `<ul class="list">${it.flags.map(flagHtml).join("")}</ul>` : `<div class="panel"><p>${lv === "unchecked" ? "법원 목록에는 위험 표시가 없지만, 권리와 임차인은 아직 확인하지 않은 물건입니다." : "제공된 정보에서는 위험 신호를 찾지 못했습니다."} 안전하다는 뜻은 아니며 아래 항목은 직접 확인해야 합니다.</p></div>`}
         ${ev ? `<div class="panel evict lv${ev.level}"><h3>명도 난이도: ${ev.label}</h3><p>${esc(ev.why)}</p></div>` : ""}
         ${it.unknowns.length ? `<h2>아직 모르는 것</h2><div class="panel"><ul class="todo">${it.unknowns.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
-        ${court ? `<h2 id="s-rights" tabindex="-1">권리 순서</h2>${rightsHtml(Core.analyzeRights(it.rights, it.tenants))}
+        ${court && !it.rights ? `<h2 id="s-rights" tabindex="-1">권리와 배당</h2><div class="panel"><p>법원경매정보에서 사건번호로 매각물건명세서를 열고, 내용을 옮겨 적으면 권리 순서와 예상 배당을 계산해 드립니다.</p><div class="row"><a class="btn" href="#/calc?tab=court">명세서 점검</a><a class="btn" href="#/calc?tab=registry">배당 계산</a></div></div>` : court ? `<h2 id="s-rights" tabindex="-1">권리 순서</h2>${rightsHtml(Core.analyzeRights(it.rights, it.tenants))}
           <h2>예상 배당표</h2><form class="panel" data-form="dist" data-id="${esc(it.id)}"><label>낙찰가를 바꿔 보세요 (만원)<input name="bid" type="number" inputmode="numeric" min="0" step="100" value="${Math.round(it.min / 10000)}" /></label><div data-out>${distHtml(it.min, it)}</div></form>` : ""}
         ${it.history?.length ? `<h2>가격이 내려온 과정</h2><ol class="list hist num">${it.history.map((h) => `<li><span>${esc(h.date.slice(2).replace(/-/g, "."))}</span><progress max="${it.appraisal}" value="${h.price}" aria-hidden="true"></progress><b>${Core.won(h.price)}</b><span>${esc(h.result)}</span></li>`).join("")}</ol>` : ""}
         <h2 id="s-price" tabindex="-1">시세 비교</h2><div class="panel">${it.market ? `<dl class="facts num">
@@ -357,11 +371,16 @@
         <p class="note">${lv === "high" ? "위험 신호가 있는 물건입니다. 입찰 전에 법률 전문가와 상의하세요. " : ""}이 화면은 자료를 정리한 참고 정보이며 법률 자문이나 투자 권유가 아닙니다. 입찰 조건은 ${site} 원문이 우선합니다.</p>`;
     },
 
+    guide() {
+      return `<h1>처음 하는 경매</h1><p class="sub">법원경매 기준입니다. 공매는 온비드에서 인터넷으로 입찰하고 절차가 조금 다릅니다.</p><ol class="steps">${GUIDE.map(([t, d, links]) => `<li class="panel"><h2>${t}</h2><p>${d}</p><div class="row">${links.map(([l, h]) => `<a class="btn" href="${h}">${l}</a>`).join("")}</div></li>`).join("")}</ol>
+        <p class="note">기간과 금액은 사건마다 다릅니다. 해당 법원의 공고와 매각물건명세서를 따르세요.</p>`;
+    },
+
     compare() {
       const its = favs().map((id) => S.byId.get(id)).filter(Boolean).slice(-3);
       if (its.length < 2) return `<h1>관심 물건 비교</h1><p>관심 물건을 두 개 이상 저장하면 나란히 비교할 수 있습니다.</p><a class="btn primary" href="#/find">물건 찾기</a>`;
       const pct = (i) => (Core.ratio(i) === null ? "" : `${Math.round(Core.ratio(i) * 100)}%`), g = (i) => Core.gap(i);
-      const rows = [["구분", (i) => (isCourt(i) ? "법원경매" : "공매")], ["최저가", (i) => Core.won(i.min)], ["떠안을 돈", (i) => (isCourt(i) ? Core.signedWon(i.take || 0) : "직접 확인")], ["감정가 대비", pct],
+      const rows = [["구분", (i) => (isCourt(i) ? "법원경매" : "공매")], ["최저가", (i) => Core.won(i.min)], ["떠안을 돈", (i) => (i.rights ? Core.signedWon(i.take || 0) : "직접 확인")], ["감정가 대비", pct],
         ["시세보다", (i) => (g(i) === null ? "알 수 없음" : `${Core.won(Math.abs(g(i)))} ${g(i) >= 0 ? "쌈" : "비쌈"}`)], ["위험", (i) => Core.RISK_LABEL[Core.riskLevel(i)]], ["명도", (i) => Core.eviction(i)?.label || "해당 없음"],
         ["입찰", due], ["면적", (i) => area(i.bld || i.land)]];
       return `<h1>관심 물건 비교</h1><p class="sub">최근에 저장한 ${its.length}개를 나란히 놓았습니다.</p><div class="scroll"><table class="cmp num"><thead><tr><td></td>${its.map((i) => `<th scope="col"><a href="#/item/${encodeURIComponent(i.id)}">${esc(i.name)}</a></th>`).join("")}</tr></thead>
@@ -382,7 +401,7 @@
         ${window.NativeApp ? `<h2>알림</h2><div class="panel"><label class="check"><input type="checkbox" data-act="daily" ${t ? "checked" : ""} />매일 아침 8시에 맡긴 일 확인 알림</label>
           <p class="note">관심 물건은 저장할 때 마감 하루 전 알림이 함께 예약됩니다. 알림은 기기가 스스로 울리며 서버를 거치지 않습니다.</p></div>` : ""}
         <h2>용어</h2><div class="panel">${GLOSSARY.map(([k, v]) => `<details><summary>${k}</summary><p>${v}</p></details>`).join("")}</div>
-        <h2>자료 출처</h2><div class="panel"><p>공매 물건은 한국자산관리공사 온비드, 시세는 국토교통부 실거래가를 공공데이터포털을 통해 받습니다.${hasCourt() && S.meta?.mode === "sample" ? " 법원경매 물건은 화면을 보여 드리려고 만든 예시입니다." : ""}</p>
+        <h2>자료 출처</h2><div class="panel"><p>공매 물건은 한국자산관리공사 온비드, 시세는 국토교통부 실거래가를 공공데이터포털을 통해 받습니다.${hasCourt() && S.meta?.mode === "sample" ? " 법원경매 물건은 화면을 보여 드리려고 만든 예시입니다." : hasCourt() ? " 법원경매 물건의 출처는 대한민국 법원 법원경매정보(courtauction.go.kr)입니다. 매각공고 목록만 옮겼으며, 이후 바뀐 내용은 원문이 우선합니다." : ""}</p>
           <p>이 앱은 정부기관, 법원, 한국자산관리공사와 관계가 없는 개인 개발 앱입니다.</p>
           <p class="row"><a href="https://www.data.go.kr/data/15157207/openapi.do" target="_blank" rel="noopener noreferrer">온비드 자료</a><a href="https://www.data.go.kr/data/15126468/openapi.do" target="_blank" rel="noopener noreferrer">실거래가 자료</a><a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer">법원경매정보</a></p></div>
         <h2>내 정보</h2><div class="panel"><p>회원가입이 없습니다. 관심 물건, 맡긴 조건, 계산 내용은 이 기기에만 저장됩니다.</p>
@@ -391,6 +410,14 @@
     },
   };
 
+  const GUIDE = [
+    ["예산 정하기", "낙찰가 말고도 취득세, 수리비, 이사 협의 비용이 듭니다. 가진 돈과 대출 가능 금액을 먼저 확인하세요.", [["입찰 상한 계산", "#/calc"]]],
+    ["물건 고르기", "처음에는 위험 신호가 없고 시세를 알기 쉬운 아파트부터 보세요.", [["위험 낮은 아파트 보기", `#/find?${query([], { type: "아파트", safe: "1" })}`]]],
+    ["권리 확인하기", "가장 중요한 단계입니다. 말소기준권리보다 먼저 전입한 임차인이 있으면 보증금을 떠안을 수 있습니다.", [["등기부와 배당 정리", "#/calc?tab=registry"], ["명세서 점검", "#/calc?tab=court"]]],
+    ["현장 가 보기", "누가 살고 있는지, 관리비가 밀렸는지, 주변 중개업소의 실제 시세는 얼마인지 확인하세요.", [["지도에서 찾기", "#/map?q="]]],
+    ["입찰하기", "신분증, 도장, 입찰보증금을 준비합니다. 보증금은 보통 최저매각가격의 10%입니다. 아침에 취하나 변경이 없는지 다시 보세요.", [["입찰 달력", "#/calendar"]]],
+    ["잔금 내고 열쇠 받기", "매각허가가 확정되면 법원이 정한 기한까지 잔금을 냅니다. 점유자와 협의가 안 되면 잔금을 낸 뒤 6개월 안에 인도명령을 신청할 수 있습니다.", [["용어 보기", "#/more"]]],
+  ];
   const GLOSSARY = [
     ["공매와 경매", "경매는 법원이, 공매는 주로 한국자산관리공사가 온비드에서 진행합니다. 공매에는 법원경매의 인도명령 제도가 없어 점유자가 버티면 소송이 필요할 수 있습니다."],
     ["말소기준권리", "낙찰되면 이 권리와 그 뒤에 생긴 권리 대부분이 사라집니다. 보통 가장 빠른 근저당, 압류, 가압류 등이 기준입니다."],
@@ -413,7 +440,7 @@
     const d = Core.distribute(bid, it);
     return `<table class="dist num"><thead><tr><th scope="col">받는 사람</th><th scope="col">받을 돈</th><th scope="col">배당</th></tr></thead><tbody>${d.rows.map((r) => `<tr><td>${esc(r.who || r.kind)}<span class="sub">${r.who ? esc(r.kind) : ""}</span></td><td>${Core.signedWon(r.claim)}</td><td class="${r.paid < r.claim ? "short" : ""}">${Core.signedWon(r.paid)}</td></tr>`).join("")}${d.left ? `<tr><td>남는 돈<span class="sub">소유자 등</span></td><td></td><td>${Core.won(d.left)}</td></tr>` : ""}</tbody></table>
       <p class="total ${d.takeover ? "short" : ""}" role="status">${d.takeover ? `낙찰자가 더 떠안을 보증금: ${Core.won(d.takeover)}` : "간이 계산에서는 떠안을 보증금이 없습니다."}</p>
-      <p class="note">접수 날짜 순서로 나눈 간이 계산입니다. 소액임차인 우선변제, 세금과 임금, 가압류 비율 배당은 반영하지 않아 실제와 다를 수 있습니다. 근저당은 채권최고액 기준입니다.</p>`;
+      <p class="note">접수 날짜 순서로 나눈 간이 계산입니다. ${d.rule ? `소액임차인은 ${d.rule.since.slice(0, 4)}년 개정 기준(보증금 ${Core.won(d.rule.cap)} 이하, 최대 ${Core.won(d.rule.first)})으로 계산했습니다. ` : "소액임차인 우선변제는 반영하지 않았습니다. "}세금과 임금, 가압류 비율 배당은 빠져 있어 실제와 다를 수 있습니다. 근저당은 채권최고액 기준입니다.</p>`;
   }
   const PREP = {
     court: ["매각물건명세서, 현황조사서, 감정평가서 읽기", "등기부를 새로 열람해 바뀐 권리 확인", "현장에서 점유자와 상태 확인", "관리사무소에 체납 관리비 문의", "신분증, 도장, 입찰보증금 준비", "당일 아침 취하나 변경 여부 확인"],
@@ -436,7 +463,7 @@
   function updatedText() {
     const m = S.meta;
     if (!m) return "";
-    return m.mode === "sample" ? "화면 확인용 예시 물건입니다." : `온비드 공매 ${S.items.length.toLocaleString()}건, ${fmtDt(m.generatedAt.slice(0, 16))} 기준`;
+    return m.mode === "sample" ? "화면 확인용 예시 물건입니다." : `${[["법원경매", true], ["온비드 공매", false]].map(([k, c]) => [k, S.items.filter((i) => isCourt(i) === c).length]).filter(([, n]) => n).map(([k, n]) => `${k} ${n.toLocaleString()}건`).join(", ")}, ${fmtDt(m.generatedAt.slice(0, 16))} 기준`;
   }
 
   // ── 계산 화면 ──
@@ -477,8 +504,10 @@
       <form data-form="registry"><label>등기부 글 (갑구와 을구)<textarea name="text" rows="7" spellcheck="false" placeholder="1 근저당권설정 2020년9월1일 제7777호 채권최고액 금420,000,000원"></textarea></label>
         <p><button type="button" class="text" data-act="reg-sample">예시 넣어 보기</button></p>
         <h2>배당도 계산하기</h2><p class="sub">비워 두면 권리 순서만 정리합니다.</p><div class="grid">
+        <label>지역<select name="sido"><option value="">선택 안 함</option>${Core.SIDO_KEYS.map((k) => `<option>${k}</option>`).join("")}</select></label><label>시군구<input name="sigungu" placeholder="예: 수원시" autocomplete="off" /></label>
         <label>예상 낙찰가 (만원)<input type="number" name="bid" min="0" inputmode="numeric" /></label><label>임차인 보증금 (만원)<input type="number" name="deposit" min="0" inputmode="numeric" /></label>
         <label>전입일<input type="date" name="moveIn" /></label><label>확정일자<input type="date" name="fixed" /></label></div>
+        <label class="check"><input type="checkbox" name="home" checked />주택입니다 (소액임차인 우선변제 계산에 필요)</label>
         <label class="check"><input type="checkbox" name="claim" />임차인이 배당요구를 했습니다</label>
         <button class="primary wide">정리하기</button></form><div id="registry-result" tabindex="-1"></div>`;
   }
@@ -486,7 +515,7 @@
     const d = new FormData(form), a = Core.parseRegistry(d.get("text")), box = $("registry-result");
     const num = (k) => (+d.get(k) || 0) * 10000;
     const tenants = num("deposit") || d.get("moveIn") ? [{ name: "임차인", moveIn: d.get("moveIn"), fixed: d.get("fixed"), deposit: num("deposit"), claim: d.has("claim") }] : [];
-    const it = { rights: a.rights, tenants, cost: 0 }, full = Core.analyzeRights(a.rights, tenants);
+    const it = { rights: a.rights, tenants, cost: 0, sido: d.get("sido"), sigungu: d.get("sigungu").trim(), type: d.has("home") ? "아파트" : "" }, full = Core.analyzeRights(a.rights, tenants);
     box.innerHTML = a.rights.length ? `<h2>권리 순서</h2>${rightsHtml(full)}${num("bid") ? `<h2>예상 배당표</h2><div class="panel">${distHtml(num("bid"), it)}<p class="note">경매 비용은 넣지 않았습니다.</p></div>` : ""}
       <p class="note">글에서 찾은 권리 ${a.rights.length}건입니다. 말소된 권리는 빼려고 했지만 빠지거나 잘못 읽은 것이 있을 수 있으니 원문과 대조하세요.</p>`
       : `<h2>권리를 찾지 못했습니다</h2><p>‘근저당권설정 2020년9월1일’처럼 권리 이름과 날짜가 함께 있는 글을 붙여 넣어 주세요.</p>`;
@@ -532,10 +561,10 @@
     const moved = location.hash !== lastHash && !(["calendar", "map"].includes(name) && lastHash?.startsWith(`#/${name}`));
     lastHash = location.hash;
     // 물건 목록이 없어도 계산과 더보기는 쓸 수 있어야 한다
-    view.innerHTML = !S.meta && !["calc", "more"].includes(name)
+    view.innerHTML = !S.meta && !["calc", "more", "guide"].includes(name)
       ? `<h1>물건을 불러오지 못했습니다</h1><p>인터넷 연결을 확인하고 다시 시도하세요. 계산은 연결 없이도 쓸 수 있습니다.</p><button class="primary" data-act="reload">다시 시도</button>`
       : views[name](r.params, r.id);
-    const tab = ["item", "map", "calendar", "compare"].includes(name) ? "find" : name;
+    const tab = ["item", "map", "calendar", "compare", "guide"].includes(name) ? "find" : name;
     document.querySelectorAll(".tabs a").forEach((a) => {
       if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -593,7 +622,7 @@
     "reg-sample"() {
       const f = view.querySelector('[data-form="registry"]').elements;
       f.text.value = "【 갑 구 】\n3 소유권이전 2019년3월2일 제1234호 매매\n4 가압류 2023년5월19일 제5555호 청구금액 금38,000,000원\n5 임의경매개시결정 2025년1월8일 제100호\n【 을 구 】\n1 근저당권설정 2020년9월1일 제7777호 채권최고액 금240,000,000원";
-      Object.assign(f.bid, { value: 40000 }); f.deposit.value = 25000; f.moveIn.value = f.fixed.value = "2020-05-29"; f.claim.checked = true;
+      f.bid.value = 40000; f.sido.value = "경기"; f.sigungu.value = "수원시"; f.deposit.value = 25000; f.moveIn.value = f.fixed.value = "2020-05-29"; f.claim.checked = true;
       renderRegistry(view.querySelector('[data-form="registry"]'));
     },
     async daily(_, el) {
@@ -653,7 +682,7 @@
     const old = m && m.mode === "live" && now() - new Date(m.generatedAt) > 48 * 3600e3;
     b.hidden = !m || !(m.mode === "sample" || old);
     b.textContent = m?.mode === "sample" ? "예시 물건입니다. 실제 물건이 아닙니다."
-      : "물건 정보가 이틀 넘게 갱신되지 않았습니다. 온비드 원문을 확인하세요.";
+      : "물건 정보가 이틀 넘게 갱신되지 않았습니다. 원문을 확인하세요.";
   }
   window.addEventListener("hashchange", render);
   // 앱을 닫지 않고 다시 열어도 새 자료와 비교한다. 입력 중인 계산 화면은 다시 그리지 않는다

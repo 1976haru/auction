@@ -7,6 +7,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 from typing import Any
+from zlib import crc32
 
 REGIONS = [
     ("서울특별시", "강북구", "수유동"),
@@ -64,7 +65,7 @@ def list_public_sale_items(count: int = 50, seed: int | None = 42) -> list[dict]
 
 
 def get_public_sale_detail(mgmt_no: str, seed: int | None = None) -> dict:
-    rnd = random.Random(hash(mgmt_no) ^ (seed or 0))
+    rnd = random.Random(crc32(mgmt_no.encode()) ^ (seed or 0))
     return {
         "mgmt_no": mgmt_no,
         "bid_period": _bid_period(rnd),

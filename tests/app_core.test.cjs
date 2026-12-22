@@ -157,3 +157,35 @@ test("명도 난이도", () => {
   assert.equal(C.eviction({ ...court, bld: 0 }), null);
   assert.equal(C.eviction({ ...court, src: "onbid", bld: 50 }).level, 2);
 });
+
+test("소액임차인 우선변제", () => {
+  const rule = (sido, sigungu, date) => { const r = C.smallRule({ sido, sigungu }, date); return r && [r.cap / 1e4, r.first / 1e4]; };
+  assert.deepEqual(rule("서울특별시", "마포구", "2020-09-01"), [11000, 3700]);
+  assert.deepEqual(rule("서울특별시", "마포구", "2023-02-21"), [16500, 5500]);
+  assert.deepEqual(rule("경기도", "수원시 영통구"), [14500, 4800]);
+  assert.deepEqual(rule("경기도", "용인시", "2017-01-01"), [6000, 2000]);
+  assert.deepEqual(rule("경기도", "광주시"), [8500, 2800]);
+  assert.deepEqual(rule("광주광역시", "광산구"), [8500, 2800]);
+  assert.deepEqual(rule("인천광역시", "강화군"), [7500, 2500]);
+  assert.deepEqual(rule("부산광역시", "기장군"), [7500, 2500]);
+  assert.deepEqual(rule("세종특별자치시", ""), [14500, 4800]);
+  assert.equal(rule("서울특별시", "마포구", "2012-01-01"), null);
+
+  const it = { type: "아파트", sido: "서울특별시", sigungu: "마포구", cost: 0,
+    rights: [{ date: "2020-09-01", type: "근저당권", holder: "은행", amount: 420000000 }, { date: "2025-01-08", type: "임의경매개시결정", holder: "은행" }],
+    tenants: [{ name: "가", moveIn: "2022-02-25", fixed: "", deposit: 50000000, claim: true }] };
+  assert.deepEqual(C.distribute(400000000, it).rows.slice(1).map((r) => [r.who, r.paid]), [["가", 37000000], ["은행", 363000000]], "확정일자가 없어도 먼저 받는다");
+  assert.equal(C.distribute(40000000, it).rows[1].paid, 20000000, "낙찰가의 절반까지만");
+  const late = { ...it, tenants: [{ ...it.tenants[0], moveIn: "2025-01-08" }] };
+  assert.equal(C.distribute(400000000, late).rows.length, 2, "경매개시 뒤 전입은 제외");
+  const d = C.distribute(500000000, { ...it, tenants: [{ ...it.tenants[0], fixed: "2022-02-25" }] });
+  assert.equal(d.rows.reduce((s, r) => s + r.paid, 0) + d.left, 500000000);
+  assert.equal(d.rows.filter((r) => r.tenant === 0).reduce((s, r) => s + r.paid, 0), 50000000);
+});
+
+test("목록만 받은 법원 물건은 권리 확인 전으로 표시", () => {
+  const it = { src: "court", bld: 50, flags: [], unknowns: [] };
+  assert.equal(C.riskLevel(C.enrich(it)), "unchecked");
+  assert.equal(C.eviction(it).label, "확인 필요");
+  assert.equal(C.riskLevel({ src: "onbid", flags: [] }), "none");
+});

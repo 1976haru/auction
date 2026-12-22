@@ -51,3 +51,6 @@ auction-agent.zip
 .idea/
 .vscode/
 .claude/
+
+# 법원 물건 시험 수집 결과 (이 컴퓨터에만 둔다)
+data/court/

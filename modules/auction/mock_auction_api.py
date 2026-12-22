@@ -8,6 +8,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 from typing import Any
+from zlib import crc32
 
 REGIONS = [
     ("서울특별시", "강남구", "역삼동"),
@@ -72,7 +73,7 @@ def list_auction_items(count: int = 50, seed: int | None = 42) -> list[dict]:
 
 
 def get_auction_detail(case_no: str, seed: int | None = None) -> dict:
-    rnd = random.Random(hash(case_no) ^ (seed or 0))
+    rnd = random.Random(crc32(case_no.encode()) ^ (seed or 0))
     return {
         "case_no": case_no,
         "court_name": rnd.choice(COURTS),

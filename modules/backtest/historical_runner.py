@@ -8,6 +8,7 @@ mock 데이터 모드: scenario_results의 추천 ROE를 기준으로 추천 여
 from __future__ import annotations
 
 import random
+from zlib import crc32
 
 from core.database import get_connection
 from core.logger import log
@@ -19,7 +20,7 @@ GOOD_OUTCOME = 10.0
 
 
 def _seed(start_date: str, end_date: str) -> int:
-    return abs(hash(f"{start_date}|{end_date}")) % (2 ** 31)
+    return crc32(f"{start_date}|{end_date}".encode()) % (2 ** 31)
 
 
 def run_backtest(start_date: str, end_date: str,

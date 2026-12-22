@@ -9,10 +9,11 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 from typing import Any
+from zlib import crc32
 
 
 def _seed_for(address: str, item_type: str) -> int:
-    return abs(hash(f"{address}|{item_type}")) % (2**31)
+    return crc32(f"{address}|{item_type}".encode()) % (2**31)
 
 
 def fetch_trades(address: str, item_type: str, area_m2: float = 0,

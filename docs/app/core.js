@@ -41,9 +41,9 @@
   function riskLevel(it) {
     if (it.flags.some((f) => f.level === "high")) return "high";
     if (it.flags.length) return "medium";
-    return "none";
+    return it.src === "court" && !it.rights ? "unchecked" : "none"; // 목록만 받은 법원 물건은 권리를 아직 모른다
   }
-  const RISK_LABEL = { high: "위험 신호", medium: "주의", none: "발견된 신호 없음" };
+  const RISK_LABEL = { high: "위험 신호", medium: "주의", none: "발견된 신호 없음", unchecked: "권리 확인 전" };
 
   // ── 자연어 → 조건 ──
   const SIDO = {
@@ -266,7 +266,7 @@
   }
 
   // ── 권리 순서와 예상 배당 (법원경매) ──
-  // 간이 계산이다. 소액임차인 우선변제, 세금의 법정기일, 가압류 안분은 반영하지 않는다.
+  // 간이 계산이다. 세금의 법정기일, 임금, 가압류 안분은 반영하지 않는다.
   const BASE_RIGHTS = /근저당|저당|가압류|압류|담보가등기|경매개시/;
   const STAY_RIGHTS = /가처분|가등기|전세권|지상권|지역권|임차권/;
   function nextDay(d) { return new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10); }
@@ -283,23 +283,50 @@
       tenants: (tenants || []).map((t) => ({ ...t, senior: base && t.moveIn ? t.moveIn < base.date : null })),
     };
   }
+  // 주택임대차보호법 시행령 제10조, 제11조와 개정 연혁. [시행일, 지역 단계별 [보증금 한도, 먼저 받는 돈](만원)]
+  // 단계: 0 서울, 1 과밀억제권역 등, 2 광역시 등, 3 그 밖
+  const SMALL = [
+    ["2023-02-21", [[16500, 5500], [14500, 4800], [8500, 2800], [7500, 2500]], /세종|용인|화성|김포/, /안산|경기\S* 광주|파주|이천|평택/],
+    ["2021-05-11", [[15000, 5000], [13000, 4300], [7000, 2300], [6000, 2000]], /세종|용인|화성|김포/, /안산|경기\S* 광주|파주|이천|평택/],
+    ["2018-09-18", [[11000, 3700], [10000, 3400], [6000, 2000], [5000, 1700]], /세종|용인|화성/, /안산|김포|경기\S* 광주|파주/],
+    ["2016-03-31", [[10000, 3400], [8000, 2700], [6000, 2000], [5000, 1700]], null, /세종|안산|용인|김포|경기\S* 광주/],
+    ["2014-01-01", [[9500, 3200], [8000, 2700], [6000, 2000], [4500, 1500]], null, /안산|용인|김포|경기\S* 광주/],
+  ];
+  // 수도권정비계획법의 과밀억제권역. 인천, 남양주, 시흥은 일부 동네가 빠진다
+  const CROWDED = /^경기\S* (의정부|구리|남양주|하남|고양|수원|성남|안양|부천|광명|과천|의왕|군포|시흥)|^인천/;
+  function smallRule(it, date) {
+    if (!it.sido) return null;
+    const rule = SMALL.find((r) => !date || date >= r[0]), at = `${it.sido} ${it.sigungu || ""}`;
+    if (!rule) return null;
+    const county = /(^|\s)\S+군(\s|$)/.test(it.sigungu || "");
+    const tier = /^서울/.test(at) ? 0 : (CROWDED.test(at) && !county) || rule[2]?.test(at) ? 1 : rule[3].test(at) || (/^(부산|대구|광주|대전|울산)/.test(at) && !county) ? 2 : 3;
+    const [cap, first] = rule[1][tier];
+    return { cap: cap * MAN, first: first * MAN, since: rule[0] };
+  }
   function distribute(bid, it) {
     const a = analyzeRights(it.rights, it.tenants), cost = Math.min(bid, it.cost || 0);
+    // 소액임차인은 확정일자가 없어도 일정액을 먼저 받는다. 기준은 가장 앞선 담보물권이 생긴 날의 시행령이다
+    const lien = a.rights.find((r) => /근저당|저당|담보가등기|전세권/.test(r.type)), start = a.rights.find((r) => /경매개시/.test(r.type));
+    const rule = HOUSING.includes(it.type) ? smallRule(it, lien?.date) : null;
+    const firsts = a.tenants.map((t) => (rule && t.claim && t.moveIn && t.deposit && t.deposit <= rule.cap && (!start || nextDay(t.moveIn) <= start.date) ? Math.min(t.deposit, rule.first) : 0));
+    const want = firsts.reduce((s, v) => s + v, 0), half = Math.floor((bid - cost) / 2), scale = want > half ? half / want : 1;
     const claims = [];
     a.rights.forEach((r) => { if (r.amount && !r.stays) claims.push({ who: r.holder, kind: r.type, claim: r.amount, at: /강제경매/.test(r.type) ? "9999" : r.date }); });
     a.tenants.forEach((t, i) => {
       if (t.claim && t.fixed && t.moveIn && t.deposit) {
         const power = nextDay(t.moveIn);
-        claims.push({ who: t.name, kind: "임차보증금", claim: t.deposit, at: power > t.fixed ? power : t.fixed, tenant: i });
+        const rest = t.deposit - Math.floor(firsts[i] * scale);
+        if (rest > 0) claims.push({ who: t.name, kind: firsts[i] ? "남은 보증금" : "임차보증금", claim: rest, at: power > t.fixed ? power : t.fixed, tenant: i });
       }
     });
     claims.sort((x, y) => x.at.localeCompare(y.at));
     let left = bid - cost;
     const rows = [{ who: "법원", kind: "경매 비용", claim: it.cost || 0, paid: cost }];
+    firsts.forEach((v, i) => { if (v) { const paid = Math.floor(v * scale); left -= paid; rows.push({ who: a.tenants[i].name, kind: "소액임차인 우선변제", claim: v, paid, tenant: i }); } });
     claims.forEach((c) => { const paid = Math.min(left, c.claim); left -= paid; rows.push({ ...c, paid }); });
-    const got = (i) => rows.find((r) => r.tenant === i)?.paid || 0;
+    const got = (i) => rows.reduce((s, r) => s + (r.tenant === i ? r.paid : 0), 0);
     const takeover = a.tenants.reduce((s, t, i) => s + (t.senior ? Math.max(0, (t.deposit || 0) - got(i)) : 0), 0);
-    return { rows, left, takeover };
+    return { rows, left, takeover, rule };
   }
   // 법원 물건은 권리와 임차인 자료로 위험 신호와 떠안을 금액을 채운다
   function enrich(it) {
@@ -324,6 +351,7 @@
   function eviction(it) {
     if (!it.bld) return null;
     if (it.src !== "court") return { level: 2, label: "확인 필요", why: "공매는 법원의 인도명령을 쓸 수 없어, 점유자가 나가지 않으면 소송이 필요할 수 있습니다." };
+    if (!it.rights && !it.flags.some((f) => f.code === "lien")) return { level: 2, label: "확인 필요", why: "누가 살고 있는지 목록만으로는 알 수 없습니다. 현황조사서에서 점유자를 확인하세요." };
     const t = analyzeRights(it.rights, it.tenants).tenants;
     if (it.flags.some((f) => f.code === "lien")) return { level: 3, label: "어려움", why: "유치권을 주장하는 사람이 점유하고 있을 수 있습니다." };
     if (t.some((x) => x.senior !== false)) return { level: 3, label: "어려움", why: "보증금을 모두 받기 전에는 집을 비워 주지 않아도 되는 임차인이 있을 수 있습니다." };
@@ -383,6 +411,6 @@
     return { flags, todo, takeover };
   }
 
-  return { eviction, realPrice, analyzeRights, distribute, enrich, parseRegistry, SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+  return { smallRule, eviction, realPrice, analyzeRights, distribute, enrich, parseRegistry, SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
     today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

@@ -1,0 +1,250 @@
+"""
+modules/auction/court_notice.py
+법원경매정보(courtauction.go.kr) 부동산 매각공고 목록 → 앱 레코드.
+
+원칙
+- 누구나 로그인 없이 보는 검색 목록만 읽는다. 물건 상세, 사진, 문서는 받지 않는다.
+- 한 번에 한 요청, 사이를 WAIT 초 띄운다. 거절되면 재시도나 우회 없이 바로 멈춘다.
+- 정해 둔 항목만 옮긴다. 전화번호는 버리고, 이름이 섞일 수 있는 비고와 목록 내역은
+  단어만 확인하고 원문을 남기지 않는다.
+- 매각기일이 지난 물건은 담지 않는다.
+"""
+from __future__ import annotations
+
+import math
+import random
+import re
+import time
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+from modules.public_sale.app_feed import HOUSING, _flag
+from modules.public_sale.onbid_client import normalize_type
+
+URL = "https://www.courtauction.go.kr/pgj/pgjsearch/searchControllerMain.on"
+USER_AGENT = "auction-agent/0.1 (low-rate notice reader)"
+KST = timezone(timedelta(hours=9))
+PAGE_SIZE = 40          # 사이트 화면에서 고를 수 있는 가장 큰 값
+WAIT = (4.0, 6.0)
+MAX_REQUESTS = 80
+SEOUL = {
+    "B000210": "서울중앙지방법원", "B000211": "서울동부지방법원", "B000215": "서울서부지방법원",
+    "B000212": "서울남부지방법원", "B000213": "서울북부지방법원",
+}
+
+
+class CourtBlocked(RuntimeError):
+    """사이트가 거절했다. 다시 시도하지 말고 사람이 확인해야 한다."""
+
+
+# 검색 화면의 '매각특수조건' 값과 이름
+_CONDITIONS = {
+    "0004301": ("superficies", "high", "법정지상권 관련 표시", "토지를 사도 그 위 건물을 철거하지 못하거나 사용이 제한될 수 있습니다."),
+    "0004302": ("separate", "medium", "별도등기 있음", "토지에 건물과 다른 등기가 따로 있습니다. 낙찰 뒤 남는 권리인지 토지 등기부도 확인하세요."),
+    "0004303": ("lien", "high", "유치권 관련 표시", "공사대금 등을 받을 때까지 점유를 주장할 수 있는 권리입니다. 낙찰자가 부담할 수 있어 성립 여부 확인이 필요합니다."),
+    "0004304": ("grave", "high", "분묘기지권 관련 표시", "묘지가 있으면 토지 사용이 제한되고 이장이 어려울 수 있습니다."),
+    "0004305": ("resale", "medium", "재매각 물건", "앞선 낙찰자가 잔금을 내지 않았습니다. 이유를 확인하고, 입찰보증금 비율이 더 높은지 공고를 보세요."),
+    "0004306": ("special", "medium", "특별매각조건 있음", "보증금 비율이나 자격 같은 조건이 따로 붙어 있습니다. 공고 원문을 확인하세요."),
+    "0004307": ("farm", "medium", "농지취득자격증명 필요", "정해진 기한 안에 증명을 내지 못하면 매각이 허가되지 않고 보증금을 잃을 수 있습니다."),
+    "0004308": ("notice", "high", "예고등기 표시", "소유권을 다투는 소송이 있을 수 있습니다. 소송 결과에 따라 소유권을 잃을 수 있습니다."),
+    "0004309": ("senior", "high", "선순위 권리 표시", "낙찰 뒤에도 남는 권리나 보증금이 있을 수 있습니다. 매각물건명세서를 꼭 확인하세요."),
+    "0004310": ("preempt", "medium", "우선매수신고 있음", "공유자나 임차인이 같은 가격으로 먼저 살 수 있어 최고가를 써도 낙찰받지 못할 수 있습니다."),
+}
+_WORDS = (
+    (re.compile(r"지분"), ("share", "high", "지분 매각 가능성", "부동산 전체가 아니라 일부 지분만 파는 물건일 수 있습니다. 단독 사용과 처분, 대출이 어렵습니다.")),
+    (re.compile(r"유치권"), _CONDITIONS["0004303"]),
+    (re.compile(r"법정지상권"), _CONDITIONS["0004301"]),
+    (re.compile(r"분묘"), _CONDITIONS["0004304"]),
+    (re.compile(r"대항력|보증금\S* *인수|인수될 수"), _CONDITIONS["0004309"]),
+    (re.compile(r"위반건축물"), ("illegal", "medium", "위반건축물 문구", "이행강제금과 원상복구 의무를 이어받을 수 있고 대출이 제한될 수 있습니다.")),
+    (re.compile(r"농지취득"), _CONDITIONS["0004307"]),
+)
+_SQM = re.compile(r"(\d[\d,]*(?:\.\d+)?) *(?:㎡|제곱미터)")
+
+
+def _body(court: str, page: int, start: str, end: str) -> dict:
+    """검색 화면이 보내는 것과 같은 모양의 요청."""
+    blank = ("rletDspslSpcCondCd rprsAdongSdCd rprsAdongSggCd rprsAdongEmdCd rdnmSdCd rdnmSggCd rdnmNo "
+             "mvprpDspslPlcAdongSdCd mvprpDspslPlcAdongSggCd mvprpDspslPlcAdongEmdCd rdDspslPlcAdongSdCd "
+             "rdDspslPlcAdongSggCd rdDspslPlcAdongEmdCd jdbnCd execrOfcDvsCd lclDspslGdsLstUsgCd "
+             "mclDspslGdsLstUsgCd sclDspslGdsLstUsgCd cortAuctnMbrsId aeeEvlAmtMin aeeEvlAmtMax "
+             "lwsDspslPrcRateMin lwsDspslPrcRateMax flbdNcntMin flbdNcntMax objctArDtsMin objctArDtsMax "
+             "mvprpArtclKndCd mvprpArtclNm mvprpAtchmPlcTypCd lafjOrderBy csNo dspslDxdyYmd fstDspslHm "
+             "scndDspslHm thrdDspslHm fothDspslHm dspslPlcNm lwsDspslPrcMin lwsDspslPrcMax grbxTypCd "
+             "gdsVendNm fuelKndCd carMdyrMax carMdyrMin carMdlNm sideDvsCd").split()
+    return {
+        "dma_pageInfo": {"pageNo": page, "pageSize": PAGE_SIZE, "bfPageNo": "", "startRowNo": "",
+                         "totalCnt": "", "totalYn": "Y", "groupTotalCount": ""},
+        "dma_srchGdsDtlSrchInfo": {
+            **dict.fromkeys(blank, ""), "bidDvsCd": "000331", "mvprpRletDvsCd": "00031R",
+            "cortAuctnSrchCondCd": "0004601", "cortOfcCd": court, "notifyLoc": "off",
+            "pgmId": "PGJ151F01", "cortStDvs": "1", "statNum": 1, "bidBgngYmd": start, "bidEndYmd": end},
+    }
+
+
+def fetch_page(session, court: str, page: int, start: str, end: str) -> tuple[list[dict], dict]:
+    try:
+        r = session.post(URL, json=_body(court, page, start, end), timeout=30, allow_redirects=False)
+        data = r.json().get("data") if r.status_code == 200 else None
+    except (requests.RequestException, ValueError, AttributeError) as e:
+        raise CourtBlocked(f"응답을 읽지 못함 ({type(e).__name__})") from e
+    if not isinstance(data, dict):
+        raise CourtBlocked(f"정상 응답이 아님 (HTTP {r.status_code})")
+    if data.get("ipcheck") is not True:
+        raise CourtBlocked("사이트가 접속을 제한함")
+    rows = data.get("dlt_srchResult")
+    if not isinstance(rows, list):
+        raise CourtBlocked("목록이 없는 응답")
+    return rows, data.get("dma_pageInfo") or {}
+
+
+def collect(courts: dict[str, str], *, now: datetime | None = None, session=None, sleep=time.sleep,
+            progress=lambda msg: None) -> tuple[list[dict], dict]:
+    """법원별 목록을 끝까지 읽어 앱 레코드로 돌려준다. 거절되면 CourtBlocked."""
+    now = now or datetime.now(KST)
+    start, end = (d.strftime("%Y%m%d") for d in (now, now + timedelta(days=14)))
+    own = session is None
+    session = session or requests.Session()
+    if own:
+        session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+    groups: dict[str, list[dict]] = {}
+    calls, expected, seen = 0, 0, 0
+    for code, name in courts.items():
+        page, total = 1, 1
+        while (page - 1) * PAGE_SIZE < total:
+            if calls >= MAX_REQUESTS:
+                raise CourtBlocked(f"요청 한도 {MAX_REQUESTS}회를 넘어 멈춤")
+            if calls:
+                sleep(random.uniform(*WAIT))
+            rows, info = fetch_page(session, code, page, start, end)
+            calls += 1
+            total = int(info.get("totalCnt") or 0)
+            if page == 1:
+                expected += int(info.get("groupTotalCount") or 0)
+            seen += len(rows)
+            for row in rows:
+                groups.setdefault(str(row.get("groupmaemulser") or row.get("docid")), []).append(row)
+            progress(f"{name} {page}쪽, {len(rows)}줄 (전체 {total}줄)")
+            if not rows:
+                break
+            page += 1
+    items = [rec for g in groups.values() if (rec := to_record(g, now))]
+    items.sort(key=lambda r: (r["end"], r["id"]))
+    return items, {"requests": calls, "rows": seen, "groups": len(groups), "expected": expected}
+
+
+def _won(v) -> int:
+    s = re.sub(r"\D", "", str(v or ""))
+    return int(s) if s else 0
+
+
+def _s(row: dict, key: str) -> str:
+    return re.sub(r"\s+", " ", str(row.get(key) or "")).strip()
+
+
+def _sqm(text: str) -> list[float]:
+    return [float(x.replace(",", "")) for x in _SQM.findall(text)]
+
+
+def _type(usage: str, name: str) -> str:
+    if usage in ("대지", "임야", "전답", "대지,임야,전답"):
+        return "토지"
+    # 법원이 상가와 오피스텔을 한 용도로 묶어 준 물건. 이름에 오피스텔이 없으면 상가로 둔다
+    if "상가" in usage and "오피스텔" in usage:
+        return "오피스텔" if "오피스텔" in name and "상가" not in name else "상가"
+    return normalize_type({"cltrUsgSclsCtgrNm": usage, "cltrUsgMclsCtgrNm": usage})
+
+
+def to_record(rows: list[dict], now: datetime) -> dict | None:
+    """한 물건에 묶인 목록(토지와 건물 등) → 앱 레코드 1건."""
+    row = rows[0]
+    day, hm = _s(row, "maeGiil"), _s(row, "maeHh1").zfill(4)
+    case, no = _s(row, "srnSaNo"), _s(row, "maemulSer") or "1"
+    if not re.fullmatch(r"\d{8}", day) or not case or _s(row, "lclsUtilCd").startswith("3"):
+        return None
+    hm = hm if re.fullmatch(r"([01]\d|2[0-3])[0-5]\d", hm) and hm != "0000" else "1000"
+    end = f"{day[:4]}-{day[4:6]}-{day[6:]}T{hm[:2]}:{hm[2:]}"
+    if end < now.strftime("%Y-%m-%dT%H:%M"):
+        return None
+    usage = _s(row, "dspslUsgNm")
+    si, gu, dong = (_s(row, k) for k in ("hjguSido", "hjguSigu", "hjguDong"))
+    name = " ".join(x for x in (dong, _s(row, "daepyoLotno"), _s(row, "buldNm"), _s(row, "buldList")) if x)
+    kind = _type(usage, name)
+    appraisal = _won(row.get("gamevalAmt"))
+    price = _won(row.get("notifyMinmaePrice1")) or _won(row.get("minmaePrice")) or appraisal
+    fail = int(_won(row.get("yuchalCnt")))
+
+    flags: dict[str, dict] = {}
+    for r in rows:
+        for code in _s(r, "spJogCd").split(","):
+            if c := _CONDITIONS.get(code.strip()):
+                flags.setdefault(c[0], _flag(*c, "법원 목록의 매각특수조건"))
+        text = " ".join(_s(r, k) for k in ("mulBigo", "pjbBuldList", "areaList", "convAddr"))
+        for word, c in _WORDS:
+            if word.search(text):
+                flags.setdefault(c[0], _flag(*c, "법원 목록의 비고 또는 내역에 관련 단어"))
+    if fail >= 3:
+        flags["failed"] = _flag("failed", "medium", "여러 번 유찰", "싸 보이지만 다른 사람들이 피한 이유가 있을 수 있습니다. 이유를 먼저 찾으세요.", f"유찰 {fail}회")
+
+    unknowns = ["등기부의 권리 순서와 말소기준권리", "입찰보증금 비율 (보통 10%, 재매각은 더 높을 수 있음)"]
+    if kind in HOUSING:
+        unknowns.insert(1, "임차인과 보증금 (매각물건명세서와 현황조사서에서 확인)")
+    building = [a for r in rows for a in _sqm(_s(r, "pjbBuldList"))] if not _s(row, "lclsUtilCd").startswith("1") else []
+    land = [a for r in rows if _s(r, "lclsUtilCd").startswith("1") for a in _sqm(_s(r, "pjbBuldList")) or _sqm(_s(r, "areaList"))]
+    rec = {
+        "id": f"C{_s(row, 'boCd')}-{_s(row, 'saNo')}-{no}", "src": "court",
+        "mgmtNo": case + (f" ({no})" if no != "1" else ""),
+        "name": name + (f" 외 {len(rows) - 1}" if len(rows) > 1 else ""),
+        "type": kind, "usage": usage, "sido": si, "sigungu": gu, "dong": dong,
+        "kind": "법원경매", "org": " ".join(x for x in (_s(row, "jiwonNm"), _s(row, "jpDeptNm")) if x),
+        "appraisal": appraisal, "min": price, "fail": fail, "start": end, "end": end,
+        "land": round(sum(land), 2), "bld": round(sum(building), 2), "share": "share" in flags,
+        "status": "매각기일 예정", "thumb": "",
+        "flags": sorted(flags.values(), key=lambda f: f["level"] != "high"),
+        "unknowns": unknowns, "market": None,
+    }
+    if pos := to_wgs84(_won(row.get("xCordi")), _won(row.get("yCordi"))):
+        rec["lat"], rec["lng"] = pos
+    return rec
+
+
+def to_wgs84(x: float, y: float) -> tuple[float, float] | None:
+    """목록의 좌표(KATEC, 베셀 타원체) → 위도와 경도."""
+    if not (0 < x < 900_000 and 0 < y < 1_200_000):
+        return None
+    a, f = 6377397.155, 1 / 299.1528128
+    k0, lat0, lon0 = 0.9999, math.radians(38), math.radians(128)
+    e2 = f * (2 - f)
+    ep2 = e2 / (1 - e2)
+
+    def arc(p: float) -> float:
+        return a * ((1 - e2 / 4 - 3 * e2**2 / 64 - 5 * e2**3 / 256) * p
+                    - (3 * e2 / 8 + 3 * e2**2 / 32 + 45 * e2**3 / 1024) * math.sin(2 * p)
+                    + (15 * e2**2 / 256 + 45 * e2**3 / 1024) * math.sin(4 * p) - 35 * e2**3 / 3072 * math.sin(6 * p))
+
+    m = arc(lat0) + (y - 600_000) / k0
+    p = lat0
+    for _ in range(8):
+        p += (m - arc(p)) / a
+    s, c, t = math.sin(p), math.cos(p), math.tan(p) ** 2
+    n, r = a / math.sqrt(1 - e2 * s * s), a * (1 - e2) / (1 - e2 * s * s) ** 1.5
+    d, cc = (x - 400_000) / (n * k0), ep2 * c * c
+    lat = p - n * math.tan(p) / r * (d**2 / 2 - (5 + 3 * t + 10 * cc - 4 * cc**2 - 9 * ep2) * d**4 / 24
+                                     + (61 + 90 * t + 298 * cc + 45 * t * t) * d**6 / 720)
+    lon = lon0 + (d - (1 + 2 * t + cc) * d**3 / 6 + (5 - 2 * cc + 28 * t + 24 * t * t) * d**5 / 120) / c
+    # 베셀 → WGS84 (국토지리정보원 7개 변환값)
+    n = a / math.sqrt(1 - e2 * math.sin(lat) ** 2)
+    v = (n * math.cos(lat) * math.cos(lon), n * math.cos(lat) * math.sin(lon), n * (1 - e2) * math.sin(lat))
+    rx, ry, rz = (math.radians(q / 3600) for q in (1.16, -2.31, -1.63))
+    q = 1 + 6.43e-6
+    X = -115.80 + q * (v[0] - rz * v[1] + ry * v[2])
+    Y = 474.99 + q * (rz * v[0] + v[1] - rx * v[2])
+    Z = 674.11 + q * (-ry * v[0] + rx * v[1] + v[2])
+    a2, f2 = 6378137.0, 1 / 298.257223563
+    e2, h = f2 * (2 - f2), math.hypot(X, Y)
+    lat = math.atan2(Z, h * (1 - e2))
+    for _ in range(5):
+        lat = math.atan2(Z + e2 * a2 / math.sqrt(1 - e2 * math.sin(lat) ** 2) * math.sin(lat), h)
+    lat, lng = math.degrees(lat), math.degrees(math.atan2(Y, X))
+    return (round(lat, 5), round(lng, 5)) if 33 < lat < 39 and 124 < lng < 132 else None
