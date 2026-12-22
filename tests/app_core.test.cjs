@@ -100,3 +100,16 @@ test("깨진 물건은 걸러 낸다", () => {
   assert.ok(C.validItem(ok));
   for (const bad of [null, {}, { ...ok, end: "" }, { ...ok, end: null }, { ...ok, flags: undefined }, { ...ok, dong: null }]) assert.ok(!C.validItem(bad));
 });
+
+test("선택 버튼은 문장보다 우선하고 빈 값은 조건을 푼다", () => {
+  const c = parse("서울 아파트 4억 이하 지분 제외").cond, f = (s) => C.applyFilters(c, new URLSearchParams(s));
+  assert.deepEqual([f("").sido, f("sido=경기").sido, f("sido=").sido], ["서울", "경기", undefined]);
+  assert.equal(f("max=200000000").maxPrice, 200000000);
+  assert.equal(f("max=abc").maxPrice, undefined);
+  assert.equal(f("safe=1").noHigh, true);
+  assert.deepEqual(C.describe(f("sido=경기&area=수원시 영통구")), ["경기", "수원시 영통구", "아파트", "최저가 4억 이하", "지분 제외"]);
+  assert.ok(C.matches(base, { sido: "경기", area: "수원시 영통구" }, NOW));
+  assert.ok(!C.matches({ ...base, sigungu: "수원시 권선구" }, { area: "수원시 영통구" }, NOW));
+  assert.ok(C.SIDO_KEYS.length === 17 && C.SIDO_KEYS.every((k) => typeof C.inSido(base, k) === "boolean"));
+  assert.deepEqual(C.describe(parse("임차인 제외").cond), ["임차인 제외"]);
+});

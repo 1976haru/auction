@@ -146,13 +146,43 @@
     return { raw, cond, labels, rest };
   }
 
+  function inSido(it, key) {
+    return (SIDO_ALIASES[key] || [SIDO[key]]).some((n) => n && it.sido.startsWith(n));
+  }
+
+  // ── 선택 버튼: 주소의 값이 문장에서 읽은 조건보다 우선한다. 빈 값은 '전체'로 되돌린다는 뜻 ──
+  const FILTERS = { sido: "sido", area: "area", type: "type", max: "maxPrice", fail: "minFail", days: "maxDays", safe: "noHigh" };
+  const NUMERIC = ["max", "fail", "days"];
+  function applyFilters(cond, params) {
+    const out = { ...cond };
+    for (const [p, key] of Object.entries(FILTERS)) {
+      if (!params.has(p)) continue;
+      const v = params.get(p);
+      if (!v || (NUMERIC.includes(p) && !(+v > 0))) delete out[key];
+      else out[key] = NUMERIC.includes(p) ? +v : p === "safe" ? true : v;
+    }
+    if (out.minPrice && out.maxPrice && out.minPrice > out.maxPrice) delete out.minPrice;
+    return out;
+  }
+  function describe(c) {
+    const ex = c.exclude || [], names = EXCLUDES.filter((e) => e[1].every((k) => ex.includes(k))).map((e) => e[2]);
+    return [
+      c.sido, c.area, c.type === "주택" ? "주거용 전체" : c.type,
+      c.minPrice && c.maxPrice ? `최저가 ${won(c.minPrice)}~${won(c.maxPrice)}` : c.maxPrice ? `최저가 ${won(c.maxPrice)} 이하` : c.minPrice ? `최저가 ${won(c.minPrice)} 이상` : "",
+      c.minFail && `유찰 ${c.minFail}회 이상`, c.maxDays != null && `${c.maxDays}일 안에 마감`,
+      c.maxRatio && `감정가의 ${Math.round(c.maxRatio * 100)}% 이하`, c.underMarket && "최근 실거래 중앙값보다 최저가가 낮음",
+      c.noHigh && "위험 신호 있는 물건 제외",
+      ...new Set(names.filter((n) => n !== "대항력 임차인 제외" || !names.includes("임차인 제외"))),
+    ].filter(Boolean);
+  }
+
   function matches(it, cond, now) {
     if (daysLeft(it.end, now) < 0) return false;
-    if (cond.sido) {
-      const names = SIDO_ALIASES[cond.sido] || [SIDO[cond.sido]];
-      if (!names.some((n) => it.sido.startsWith(n))) return false;
+    if (cond.sido && !inSido(it, cond.sido)) return false;
+    if (cond.area) {
+      const has = `${it.sigungu} ${it.dong}`.split(" ");
+      if (!cond.area.split(" ").every((p) => has.includes(p))) return false;
     }
-    if (cond.area && !`${it.sigungu} ${it.dong}`.split(" ").includes(cond.area)) return false;
     if (cond.type === "주택" ? !HOUSING.includes(it.type) : cond.type && it.type !== cond.type) return false;
     // 최저가 비공개(0) 물건은 가격 조건을 만족한다고 볼 수 없다
     if ((cond.maxPrice || cond.minPrice) && !it.min) return false;
@@ -262,6 +292,6 @@
     return { flags, todo, takeover };
   }
 
-  return { validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+  return { SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
     today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

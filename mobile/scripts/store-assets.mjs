@@ -65,6 +65,7 @@ const SHOTS = [
   ["item", `#/item/${id(risky.id)}`, "먼저 확인할 위험", "가격보다 위험을\n먼저 확인하세요"],
   ["calc", `#/calc?item=${id(priced.id)}`, "", "넘지 말아야 할\n입찰가를 계산합니다"],
   ["calendar", "#/calendar", "", "마감 날짜를\n달력에서 봅니다"],
+  ["map", "#/map?q=", "", "지역별 물건 수를\n지도에서 고릅니다"],
   ["court", "#/calc?tab=court", "", "법원경매 물건은\n직접 입력해 점검합니다"],
 ];
 try {
