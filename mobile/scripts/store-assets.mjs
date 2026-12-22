@@ -57,12 +57,12 @@ async function shoot(url, out, w, h) {
 }
 
 const { items, mode } = JSON.parse(await readFile(join(repo, "docs/app/data/listings.json"), "utf8"));
-const risky = items.find((i) => i.market && i.flags.some((f) => f.level === "high")) ?? items[0];
+const risky = items.find((i) => i.market && i.fail >= 3 && i.tenants?.length) ?? items.find((i) => i.market && i.flags.some((f) => f.level === "high")) ?? items[0];
 const priced = items.find((i) => i.market && !i.flags.some((f) => f.level === "high")) ?? items[0];
 const id = encodeURIComponent;
 const SHOTS = [
   ["find", `#/find?q=${id("아파트 4억 이하 지분 제외")}`, "", "문장으로 적으면\n조건에 맞게 찾습니다"],
-  ["item", `#/item/${id(risky.id)}`, "먼저 확인할 위험", "가격보다 위험을\n먼저 확인하세요"],
+  ["item", `#/item/${id(risky.id)}`, "", "가격보다 위험을\n먼저 확인하세요"],
   ["calc", `#/calc?item=${id(priced.id)}`, "", "넘지 말아야 할\n입찰가를 계산합니다"],
   ["calendar", "#/calendar", "", "마감 날짜를\n달력에서 봅니다"],
   ["map", "#/map?q=", "", "지역별 물건 수를\n지도에서 고릅니다"],
