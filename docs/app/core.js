@@ -34,7 +34,9 @@
     return d < 0 ? "마감" : d === 0 ? "오늘 마감" : `D-${d}`;
   }
   function ratio(it) { return it.min && it.appraisal ? it.min / it.appraisal : null; }
-  function gap(it) { return it.market && it.min ? it.market.median - it.min : null; }
+  // 떠안을 보증금까지 더해야 진짜 산 값이다
+  function realPrice(it) { return it.min ? it.min + (it.take || 0) : 0; }
+  function gap(it) { return it.market && it.min ? it.market.median - realPrice(it) : null; }
 
   function riskLevel(it) {
     if (it.flags.some((f) => f.level === "high")) return "high";
@@ -137,6 +139,8 @@
       const re = new RegExp(`(^|\\s)(${escapeRe(p)}|${escapeRe(short)})(?=\\s|에|의|쪽|$)`);
       if (re.test(q)) { cond.area = p; add(p); eat(re); break; }
     }
+    if (/법원\s*경매|법원/.test(q)) { cond.src = "court"; add("법원경매"); eat(/법원\s*(경매)?/); }
+    else if (/공매|온비드/.test(q)) { cond.src = "onbid"; add("공매"); eat(/공매|온비드/); }
     for (const [word, type] of TYPES) {
       if (q.includes(word)) { cond.type = type; add(type === "주택" ? "주거용 전체" : type); eat(new RegExp(word + "들?")); break; }
     }
@@ -151,7 +155,7 @@
   }
 
   // ── 선택 버튼: 주소의 값이 문장에서 읽은 조건보다 우선한다. 빈 값은 '전체'로 되돌린다는 뜻 ──
-  const FILTERS = { sido: "sido", area: "area", type: "type", max: "maxPrice", fail: "minFail", days: "maxDays", safe: "noHigh" };
+  const FILTERS = { src: "src", sido: "sido", area: "area", type: "type", max: "maxPrice", fail: "minFail", days: "maxDays", safe: "noHigh" };
   const NUMERIC = ["max", "fail", "days"];
   function applyFilters(cond, params) {
     const out = { ...cond };
@@ -167,7 +171,7 @@
   function describe(c) {
     const ex = c.exclude || [], names = EXCLUDES.filter((e) => e[1].every((k) => ex.includes(k))).map((e) => e[2]);
     return [
-      c.sido, c.area, c.type === "주택" ? "주거용 전체" : c.type,
+      c.src === "court" ? "법원경매" : c.src === "onbid" ? "공매" : "", c.sido, c.area, c.type === "주택" ? "주거용 전체" : c.type,
       c.minPrice && c.maxPrice ? `최저가 ${won(c.minPrice)}~${won(c.maxPrice)}` : c.maxPrice ? `최저가 ${won(c.maxPrice)} 이하` : c.minPrice ? `최저가 ${won(c.minPrice)} 이상` : "",
       c.minFail && `유찰 ${c.minFail}회 이상`, c.maxDays != null && `${c.maxDays}일 안에 마감`,
       c.maxRatio && `감정가의 ${Math.round(c.maxRatio * 100)}% 이하`, c.underMarket && "최근 실거래 중앙값보다 최저가가 낮음",
@@ -178,6 +182,7 @@
 
   function matches(it, cond, now) {
     if (daysLeft(it.end, now) < 0) return false;
+    if (cond.src && (it.src || "onbid") !== cond.src) return false;
     if (cond.sido && !inSido(it, cond.sido)) return false;
     if (cond.area) {
       const has = `${it.sigungu} ${it.dong}`.split(" ");
@@ -260,6 +265,92 @@
     };
   }
 
+  // ── 권리 순서와 예상 배당 (법원경매) ──
+  // 간이 계산이다. 소액임차인 우선변제, 세금의 법정기일, 가압류 안분은 반영하지 않는다.
+  const BASE_RIGHTS = /근저당|저당|가압류|압류|담보가등기|경매개시/;
+  const STAY_RIGHTS = /가처분|가등기|전세권|지상권|지역권|임차권/;
+  function nextDay(d) { return new Date(Date.parse(d + "T00:00:00Z") + 864e5).toISOString().slice(0, 10); }
+  function analyzeRights(rights, tenants) {
+    const list = (rights || []).filter((r) => r.date).slice().sort((a, b) => a.date.localeCompare(b.date));
+    const base = list.find((r) => BASE_RIGHTS.test(r.type)) || null;
+    return {
+      base,
+      rights: list.map((r) => ({
+        ...r, isBase: r === base,
+        stays: !!base && r.date < base.date && STAY_RIGHTS.test(r.type) && !/담보가등기/.test(r.type),
+      })),
+      // 대항력은 전입 다음 날 0시에 생기므로 기준권리와 같은 날 전입했다면 늦은 것이다
+      tenants: (tenants || []).map((t) => ({ ...t, senior: base && t.moveIn ? t.moveIn < base.date : null })),
+    };
+  }
+  function distribute(bid, it) {
+    const a = analyzeRights(it.rights, it.tenants), cost = Math.min(bid, it.cost || 0);
+    const claims = [];
+    a.rights.forEach((r) => { if (r.amount && !r.stays) claims.push({ who: r.holder, kind: r.type, claim: r.amount, at: /강제경매/.test(r.type) ? "9999" : r.date }); });
+    a.tenants.forEach((t, i) => {
+      if (t.claim && t.fixed && t.moveIn && t.deposit) {
+        const power = nextDay(t.moveIn);
+        claims.push({ who: t.name, kind: "임차보증금", claim: t.deposit, at: power > t.fixed ? power : t.fixed, tenant: i });
+      }
+    });
+    claims.sort((x, y) => x.at.localeCompare(y.at));
+    let left = bid - cost;
+    const rows = [{ who: "법원", kind: "경매 비용", claim: it.cost || 0, paid: cost }];
+    claims.forEach((c) => { const paid = Math.min(left, c.claim); left -= paid; rows.push({ ...c, paid }); });
+    const got = (i) => rows.find((r) => r.tenant === i)?.paid || 0;
+    const takeover = a.tenants.reduce((s, t, i) => s + (t.senior ? Math.max(0, (t.deposit || 0) - got(i)) : 0), 0);
+    return { rows, left, takeover };
+  }
+  // 법원 물건은 권리와 임차인 자료로 위험 신호와 떠안을 금액을 채운다
+  function enrich(it) {
+    if (it.src !== "court" || !it.rights) return it;
+    const a = analyzeRights(it.rights, it.tenants), flags = it.flags.slice();
+    const add = (code, level, title, why, evidence) => flags.push({ code, level, title, why, evidence });
+    it.take = distribute(it.min, it).takeover;
+    a.tenants.forEach((t) => {
+      const seen = `전입 ${t.moveIn || "미상"}, 말소기준 ${a.base?.date || "미상"}`;
+      if (t.senior === null) add("tenant", "medium", "임차인 순서 확인 필요", "전입일이나 말소기준권리를 알 수 없어 보증금을 떠안는지 판단할 수 없습니다.", seen);
+      else if (!t.senior) add("tenant", "medium", "나가야 할 임차인 있음", "보증금을 떠안을 가능성은 낮지만 이사 협의가 필요합니다.", seen);
+      else if (!t.deposit) add("tenant_senior", "high", "보증금을 모르는 대항력 임차인", "낙찰자가 떠안을 금액을 알 수 없습니다. 금액을 확인하기 전에는 입찰을 보류하세요.", seen);
+      else if (it.take) add("tenant_senior", "high", "보증금을 떠안을 수 있음", `최저가에 낙찰되면 약 ${won(it.take)}을 낙찰자가 더 내야 할 수 있습니다.`, seen);
+      else add("tenant_senior", "medium", "대항력 있는 임차인", "간이 계산으로는 보증금을 모두 배당받지만, 배당이 줄면 낙찰자가 부족분을 떠안습니다.", seen);
+    });
+    a.rights.filter((r) => r.stays).forEach((r) => add("remain", "high", `사라지지 않는 권리: ${r.type}`, "말소기준권리보다 먼저 생겨 낙찰 뒤에도 남을 수 있습니다.", `${r.date} 접수`));
+    it.flags = flags.sort((x, y) => (x.level !== "high") - (y.level !== "high"));
+    return it;
+  }
+
+  // 이사 내보내기(명도)가 얼마나 어려울지. 알 수 있는 자료만으로 나눈 대략적인 단계다
+  function eviction(it) {
+    if (!it.bld) return null;
+    if (it.src !== "court") return { level: 2, label: "확인 필요", why: "공매는 법원의 인도명령을 쓸 수 없어, 점유자가 나가지 않으면 소송이 필요할 수 있습니다." };
+    const t = analyzeRights(it.rights, it.tenants).tenants;
+    if (it.flags.some((f) => f.code === "lien")) return { level: 3, label: "어려움", why: "유치권을 주장하는 사람이 점유하고 있을 수 있습니다." };
+    if (t.some((x) => x.senior !== false)) return { level: 3, label: "어려움", why: "보증금을 모두 받기 전에는 집을 비워 주지 않아도 되는 임차인이 있을 수 있습니다." };
+    if (t.length) return { level: 2, label: "보통", why: "임차인이 있지만 새 주인에게 맞설 힘이 없어 보입니다. 인도명령을 신청할 수 있습니다." };
+    return { level: 1, label: "쉬운 편", why: "신고된 임차인이 없습니다. 소유자가 살고 있는지는 현장에서 확인하세요." };
+  }
+
+  // 사용자가 붙여 넣은 등기부 글에서 권리를 뽑는다. 기기 안에서만 처리한다
+  function parseRegistry(text) {
+    const src = String(text || "").replace(/\s+/g, " ");
+    const re = /(근저당권설정|저당권설정|전세권설정|지상권설정|주택임차권|임차권등기|담보가등기|소유권이전청구권가등기|가등기|가압류|강제경매개시결정|임의경매개시결정|압류|가처분)(?!\S*등기말소|\S*말소)/g;
+    const names = { 근저당권설정: "근저당권", 저당권설정: "저당권", 전세권설정: "전세권", 지상권설정: "지상권", 임차권등기: "임차권", 소유권이전청구권가등기: "가등기" };
+    const gone = new Set([...src.matchAll(/(\d+(?:-\d+)?)번\s*([가-힣]+?)(?:설정)?(?:등기)?\s*말소/g)].map((m) => `${m[1]}|${m[2].slice(0, 3)}`));
+    const hits = [...src.matchAll(re)], out = [];
+    hits.forEach((m, i) => {
+      const part = src.slice(m.index, hits[i + 1]?.index ?? src.length).slice(0, 400);
+      const d = part.match(/(\d{4})\s*[년.\-]\s*(\d{1,2})\s*[월.\-]\s*(\d{1,2})/);
+      if (!d) return;
+      const no = src.slice(Math.max(0, m.index - 12), m.index).match(/(\d+(?:-\d+)?)\s*(?:\(전\s*\d+\)\s*)?$/);
+      const type = names[m[1]] || m[1];
+      if (no && gone.has(`${no[1]}|${type.slice(0, 3)}`)) return;
+      const won = part.match(/금\s*([\d,]+)\s*원/);
+      out.push({ type, date: `${d[1]}-${d[2].padStart(2, "0")}-${d[3].padStart(2, "0")}`, holder: "", amount: won ? +won[1].replace(/,/g, "") : 0 });
+    });
+    return analyzeRights(out, []);
+  }
+
   // ── 직접 입력 점검 (법원경매 물건용) ──
   function checkManual(f) {
     const flags = [], todo = [];
@@ -292,6 +383,6 @@
     return { flags, todo, takeover };
   }
 
-  return { SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+  return { eviction, realPrice, analyzeRights, distribute, enrich, parseRegistry, SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
     today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

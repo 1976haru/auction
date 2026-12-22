@@ -113,3 +113,47 @@ test("선택 버튼은 문장보다 우선하고 빈 값은 조건을 푼다", (
   assert.ok(C.SIDO_KEYS.length === 17 && C.SIDO_KEYS.every((k) => typeof C.inSido(base, k) === "boolean"));
   assert.deepEqual(C.describe(parse("임차인 제외").cond), ["임차인 제외"]);
 });
+
+const court = {
+  ...base, id: "k", src: "court", name: "예시", unknowns: [], flags: [], min: 200000000, cost: 4000000,
+  rights: [{ date: "2022-06-03", type: "근저당권", holder: "은행", amount: 60000000 }, { date: "2024-11-05", type: "강제경매개시결정", holder: "채권자", amount: 210000000 }],
+  tenants: [{ name: "임차인 가", moveIn: "2021-08-17", fixed: "2021-08-17", deposit: 230000000, claim: true }],
+};
+
+test("권리 순서와 예상 배당", () => {
+  const d = C.distribute(200000000, court);
+  assert.deepEqual(d.rows.map((r) => [r.who, r.paid]), [["법원", 4000000], ["임차인 가", 196000000], ["은행", 0], ["채권자", 0]]);
+  assert.equal(d.takeover, 34000000);
+  assert.equal(C.distribute(300000000, court).takeover, 0);
+  assert.equal(d.rows.reduce((s, r) => s + r.paid, 0) + d.left, 200000000);
+  const noClaim = { ...court, tenants: [{ ...court.tenants[0], claim: false }] };
+  assert.equal(C.distribute(900000000, noClaim).takeover, 230000000, "배당요구를 안 하면 전액 인수");
+  const same = C.analyzeRights(court.rights, [{ moveIn: "2022-06-03" }]);
+  assert.equal(same.tenants[0].senior, false, "같은 날 전입은 대항력이 늦다");
+  const reg = C.analyzeRights([{ date: "2018-10-05", type: "가등기" }, { date: "2021-06-28", type: "근저당권" }], []);
+  assert.deepEqual(reg.rights.map((r) => [r.stays, r.isBase]), [[true, false], [false, true]]);
+});
+
+test("떠안을 돈은 위험 신호와 시세 비교에 반영된다", () => {
+  const it = C.enrich({ ...court, market: { median: 230000000 } });
+  assert.equal(it.take, 34000000);
+  assert.equal(C.riskLevel(it), "high");
+  assert.ok(C.gap(it) < 0, "최저가는 시세보다 낮아도 실제로는 비싸다");
+  assert.ok(C.matches(it, parse("법원경매").cond, NOW) && !C.matches(it, parse("공매").cond, NOW));
+});
+
+test("등기부 글 읽기", () => {
+  const r = C.parseRegistry(`【 갑 구 】 3 소유권이전 2019년3월2일 제1234호 매매 4 가압류 2023년5월19일 제5555호 청구금액 금38,000,000원 채권자 예시카드
+    5 압류 2024년1월3일 제10호 6 5번압류등기말소 2024년6월1일 제99호 해제
+    【 을 구 】 1 근저당권설정 2020년9월1일 제7777호 설정계약 채권최고액 금420,000,000원 채무자 홍길동`);
+  assert.deepEqual(r.rights.map((x) => [x.type, x.date, x.amount, x.isBase]), [["근저당권", "2020-09-01", 420000000, true], ["가압류", "2023-05-19", 38000000, false]]);
+  assert.equal(C.parseRegistry("아무 글").rights.length, 0);
+});
+
+test("명도 난이도", () => {
+  assert.equal(C.eviction({ ...court, bld: 50 }).level, 3);
+  assert.equal(C.eviction({ ...court, bld: 50, tenants: [] }).level, 1);
+  assert.equal(C.eviction({ ...court, bld: 50, tenants: [{ moveIn: "2023-01-01" }] }).level, 2);
+  assert.equal(C.eviction({ ...court, bld: 0 }), null);
+  assert.equal(C.eviction({ ...court, src: "onbid", bld: 50 }).level, 2);
+});

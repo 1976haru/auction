@@ -37,7 +37,7 @@ iframe{border:0;height:100%;width:100%;background:#f6f7f5}
 <div class="stage phone" id="stage"><iframe id="f" src="app/index.html" title="경매에이전트 화면"></iframe></div>
 <script>{
 const f=document.getElementById("f"),stage=document.getElementById("stage"),q=encodeURIComponent;
-const go=[["첫 화면","#/"],["말로 찾기","#/find?q="+q("아파트 4억 이하 지분 제외")],["위험이 있는 물건","#/item/SAMPLE-0002_2"],["입찰 상한 계산","#/calc?item=SAMPLE-0001_1"],["지도에서 찾기","#/map?sido="+q("경기")],["입찰 달력","#/calendar"],["법원경매 물건 점검","#/calc?tab=court"]];
+const go=[["첫 화면","#/"],["법원경매 목록","#/find?src=court"],["떠안을 돈이 있는 물건","#/item/COURT-002"],["말로 찾기","#/find?q="+q("아파트 4억 이하 지분 제외")],["입찰 상한 계산","#/calc?item=SAMPLE-0001_1"],["지도에서 찾기","#/map?q="],["입찰 달력","#/calendar"],["등기부 정리","#/calc?tab=registry"]];
 let n=0;
 function show(v,hash=""){
   stage.className="stage "+(v==="app"?"phone":"wide");
