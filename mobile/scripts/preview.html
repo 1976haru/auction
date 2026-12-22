@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>경매에이전트 미리보기</title>
+<meta name="claude:search" content="공매 물건 찾기 앱의 화면을 설치 없이 눌러 보는 미리보기입니다. 휴대전화 크기의 앱 화면과 홈페이지 소개 화면을 바꿔 가며 볼 수 있습니다. 모든 물건은 가상의 예시입니다." />
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e3e8e5,#12181a);--ink:light-dark(#172023,#e9eeec);--sub:light-dark(#4c5a60,#a3b0b3);--accent:light-dark(#0f6b5c,#63c7b2);--on:light-dark(#fff,#0b2420);--card:light-dark(#fff,#1b2326)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;word-break:keep-all;height:100dvh;display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);gap:32px;padding:28px;overflow:hidden}
+h1{font-size:32px;line-height:1.2;letter-spacing:-.03em;margin:0 0 8px}
+p{margin:0 0 18px;color:var(--sub)}
+aside{overflow-y:auto}
+.tabs{display:flex;gap:8px;margin-bottom:24px}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.go{display:grid;gap:8px}.go button{text-align:left}
+h2{font-size:17px;margin:0 0 10px}
+.stage{display:flex;justify-content:center;height:100%}
+iframe{border:0;height:100%;width:100%;background:#f6f7f5}
+.phone iframe{width:391px;max-height:836px;border:8px solid #172023;border-radius:34px}
+.wide iframe{border-radius:12px}
+@media(max-width:720px){body{display:flex;flex-direction:column;gap:0;padding:0}aside{padding:8px 12px;flex:none}h1,p,.go,h2{display:none}.tabs{margin:0}.tabs button{flex:1}.stage{flex:1;height:auto}.phone iframe{width:100%;max-height:none;border:0;border-radius:0}.wide iframe{border-radius:0}}
+</style>
+</head>
+<body>
+<aside>
+  <h1>경매에이전트 미리보기</h1>
+  <p>실제로 눌러지는 화면입니다. 물건은 모두 가상의 예시입니다.</p>
+  <div class="tabs"><button data-v="app" aria-pressed="true">앱</button><button data-v="home" aria-pressed="false">홈페이지</button></div>
+  <h2>바로 가 보기</h2>
+  <div class="go" id="go"></div>
+</aside>
+<div class="stage phone" id="stage"><iframe id="f" src="app/index.html" title="경매에이전트 화면"></iframe></div>
+<script>{
+const f=document.getElementById("f"),stage=document.getElementById("stage"),q=encodeURIComponent;
+const go=[["첫 화면","#/"],["말로 찾기","#/find?q="+q("아파트 4억 이하 지분 제외")],["위험이 있는 물건","#/item/SAMPLE-0002_2"],["입찰 상한 계산","#/calc?item=SAMPLE-0001_1"],["입찰 달력","#/calendar"],["법원경매 물건 점검","#/calc?tab=court"]];
+let n=0;
+function show(v,hash=""){
+  stage.className="stage "+(v==="app"?"phone":"wide");
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+  f.src=v+"/index.html?"+(++n)+hash;
+}
+document.querySelector(".tabs").addEventListener("click",e=>{const v=e.target.dataset.v;if(v)show(v)});
+const box=document.getElementById("go");
+go.forEach(([t,h])=>{const b=document.createElement("button");b.textContent=t;b.onclick=()=>show("app",h);box.append(b)});
+}</script>
+</body>
+</html>

@@ -9,3 +9,4 @@ android/app/src/main/assets/public/
 *.jks
 keystore.properties
 *.apk
+www-preview/
