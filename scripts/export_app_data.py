@@ -140,9 +140,12 @@ def export_real(max_items: int, max_details: int, max_market_calls: int) -> dict
 
 def write(payload: dict, out: Path = OUT) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, out)
+    # 소개 화면은 전체 목록 대신 작은 meta.json 만 읽는다
+    meta = {"mode": payload["mode"], "generatedAt": payload["generatedAt"], "count": len(payload["items"])}
+    for path, data in ((out, payload), (out.with_name("meta.json"), meta)):
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(tmp, path)
 
 
 def main() -> int:

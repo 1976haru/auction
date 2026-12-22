@@ -48,8 +48,8 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   // 다른 출처는 그대로 통과
   if (url.origin !== self.location.origin) return;
-  // 새 앱(app/)은 매일 바뀌는 실데이터를 쓰므로 이 데모 워커의 cache-first 대상에서 뺀다
-  if (url.pathname.startsWith(new URL("./app/", self.registration.scope).pathname)) return;
+  // 새 앱(app/)과 소개 화면(home/)은 매일 바뀌는 실데이터를 쓰므로 이 데모 워커의 cache-first 대상에서 뺀다
+  if (["./app/", "./home/"].some((d) => url.pathname.startsWith(new URL(d, self.registration.scope).pathname))) return;
 
   // 데이터: stale-while-revalidate
   if (url.pathname.endsWith("/mock_dashboard.json")) {

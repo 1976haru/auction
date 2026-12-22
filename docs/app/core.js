@@ -169,6 +169,26 @@
     price: { label: "최저가 낮은순", fn: (a, b) => (a.min || Infinity) - (b.min || Infinity) || 0 },
   };
 
+  // ── 입찰 달력: 날짜는 모두 한국 날짜 문자열(YYYY-MM-DD) ──
+  function today(now) { return new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10); }
+  function shiftMonth(ym, n) {
+    const [y, m] = ym.split("-").map(Number);
+    return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+  }
+  // 일요일부터 시작하는 주 단위 배열. 다른 달 칸은 null
+  function monthWeeks(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
+    while (cells.length % 7) cells.push(null);
+    return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+  }
+  function groupByEnd(items) {
+    const days = new Map();
+    items.forEach((it) => { const d = it.end.slice(0, 10); if (days.has(d)) days.get(d).push(it); else days.set(d, [it]); });
+    return days;
+  }
+
   // ── 감시 임무: 지난번 확인한 상태와 비교 ──
   function checkMission(mission, items, now) {
     const seen = mission.seen || {};
@@ -239,5 +259,5 @@
   }
 
   return { won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
-    checkMission, bidCeiling, checkManual, HOUSING };
+    today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

@@ -162,3 +162,12 @@ def test_high_risk_comes_first():
     raw = {**RAW, "evcRsbyTrgtCont": "매수인", "usbdNft": 4}
     rec = build_record(raw, {"rgstPrmrInfList": MORTGAGE, "leasInfList": [{"mvinYmd": "20181105"}]})
     assert rec["flags"][0]["code"] == "tenant_senior"
+
+
+def test_write_also_makes_small_meta_for_home_page(tmp_path):
+    from scripts import export_app_data
+    out = tmp_path / "listings.json"
+    export_app_data.write({"mode": "sample", "generatedAt": "2026-12-22T20:00+09:00", "items": [{"id": "a"}, {"id": "b"}]}, out)
+    meta = json.loads((tmp_path / "meta.json").read_text(encoding="utf-8"))
+    assert meta == {"mode": "sample", "generatedAt": "2026-12-22T20:00+09:00", "count": 2}
+    assert out.exists() and not list(tmp_path.glob("*.tmp"))

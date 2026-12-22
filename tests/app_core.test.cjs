@@ -83,3 +83,14 @@ test("직접 입력 점검", () => {
   assert.equal(C.checkManual({ tenant: "yes", moveIn: "2020-06-12", base: "2020-06-12", deposit: 1 }).takeover, 0);
   assert.equal(C.checkManual({ tenant: "yes", base: "2020-06-12" }).flags[0].title, "임차인 권리 순서를 판단할 수 없음");
 });
+
+test("입찰 달력", () => {
+  assert.equal(C.today(new Date("2026-12-31T16:00:00Z")), "2027-01-01", "한국 날짜 기준");
+  assert.equal(C.shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(C.shiftMonth("2027-01", -1), "2026-12");
+  const w = C.monthWeeks("2026-12"); // 12월 1일은 화요일
+  assert.deepEqual(w[0], [null, null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
+  assert.equal(w.flat().filter(Boolean).length, 31);
+  assert.equal(C.monthWeeks("2028-02").flat().filter(Boolean).length, 29);
+  assert.deepEqual([...C.groupByEnd([base, { ...base, id: "z", end: "2026-12-25T10:00" }]).values()].map((v) => v.length), [2]);
+});

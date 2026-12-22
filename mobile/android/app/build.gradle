@@ -7,7 +7,24 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// 서명은 본인 키(keystore.properties)가 있고 출시 검사를 통과한 화면(npm run sync:release)일 때만 한다.
+// 예시 물건이나 테스트 광고가 든 화면은 서명되지 않아 스토어에 올릴 수 없다.
+def keystoreFile = rootProject.file('keystore.properties')
+def canSign = keystoreFile.exists() && file('src/main/assets/public/release.json').exists()
+
 android {
+    if (canSign) {
+        def ks = new Properties()
+        keystoreFile.withInputStream { ks.load(it) }
+        signingConfigs {
+            release {
+                storeFile rootProject.file(ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
     namespace = "com.haru.auctionagent"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -24,6 +41,7 @@ android {
     }
     buildTypes {
         release {
+            if (canSign) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

@@ -69,13 +69,13 @@ jobs:
 
       - name: Commit refreshed static dashboard JSON / feed
         run: |
-          if git diff --quiet docs/data/mock_dashboard.json docs/feed.xml docs/app/data/listings.json; then
+          if git diff --quiet docs/data/mock_dashboard.json docs/feed.xml docs/app/data; then
             echo "no changes — skipping commit"
             exit 0
           fi
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/data/mock_dashboard.json docs/feed.xml docs/app/data/listings.json
+          git add docs/data/mock_dashboard.json docs/feed.xml docs/app/data
           git commit -m "chore(docs): refresh static dashboard JSON + RSS [skip ci]"
           git push origin HEAD:${GITHUB_REF_NAME}
 

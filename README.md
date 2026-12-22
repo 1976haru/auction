@@ -10,7 +10,8 @@
 
 휴대폰용 앱은 `docs/app/`(웹)와 `mobile/`(안드로이드)에 있습니다. 아래의 기존 대시보드는 가상 데이터 데모로 남아 있습니다.
 
-- 말로 찾기, 조건 맡기기(새 물건과 가격 인하 보고), 위험 신호 점검, 입찰 상한 계산, 법원 물건 직접 점검
+- 말로 찾기, 조건 맡기기(새 물건과 가격 인하 보고), 입찰 달력, 위험 신호 점검, 입찰 상한 계산, 법원 물건 직접 점검
+- 소개 화면은 `docs/home/`, 플레이스토어 등록 자료와 출시 순서는 [mobile/store/listing.md](mobile/store/listing.md)에 있습니다.
 - 자료: 온비드 부동산 [목록](https://www.data.go.kr/data/15157207/openapi.do)·[상세](https://www.data.go.kr/data/15157247/openapi.do), 국토부 실거래가 [아파트](https://www.data.go.kr/data/15126468/openapi.do)·[연립다세대](https://www.data.go.kr/data/15126467/openapi.do)·[오피스텔](https://www.data.go.kr/data/15126464/openapi.do). 다섯 개 모두 활용신청이 필요하고 인증키는 하나입니다.
 - 법원경매정보는 이용약관 제15조가 동의 없는 가공과 영리 목적 이용을 금지하므로 자동 수집하지 않습니다.
 
@@ -23,6 +24,7 @@ node --test tests/app_core.test.cjs           # 에이전트 로직 테스트
 
 cd mobile && npm install
 npm run sync                                  # 개발용: 테스트 광고
+npm run store                                 # 스토어 이미지와 소개 화면 캡처 다시 만들기
 npm run sync:release                          # 출시용: 가상 데이터, 테스트 광고, 빈 방침이면 중단
 cd android && gradlew assembleDebug           # Android Studio 의 JDK 사용
 ```

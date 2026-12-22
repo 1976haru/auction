@@ -27,7 +27,6 @@ if (release) {
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 await cp(src, out, { recursive: true });
-await cp(join(src, "..", "icons", "icon.svg"), join(out, "icon.svg"));
 
 await build({
   entryPoints: [join(root, "src", "native.js")], outfile: join(out, "native.js"),
@@ -40,11 +39,13 @@ await writeFile(join(out, "config.js"),
 
 let html = await readFile(join(out, "index.html"), "utf8");
 const swap = (a, b) => { if (!html.includes(a)) throw new Error(`index.html 에서 찾을 수 없음: ${a}`); html = html.replace(a, b); };
-swap("../icons/icon.svg", "icon.svg");
 swap('<script src="app.js"></script>', '<script src="native.js"></script>\n  <script src="app.js"></script>');
 // 구형 WebView 에서는 Capacitor 가 브리지를 인라인 스크립트로 넣는다
 swap("default-src 'self';", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';");
 await writeFile(join(out, "index.html"), html);
+
+// build.gradle 은 이 표시가 있을 때만 출시용 서명을 한다
+if (release) await writeFile(join(out, "release.json"), JSON.stringify({ generatedAt: data.generatedAt }));
 
 // AdMob 앱 ID 는 매니페스트가 참조하는 문자열 리소스로 전달
 const values = join(root, "android", "app", "src", "main", "res", "values");

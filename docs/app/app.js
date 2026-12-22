@@ -107,7 +107,7 @@
           ? (news.length ? news.map(reportHtml).join("") : `<div class="report"><p>맡긴 조건 ${ms.length}개를 확인했습니다. 새로 나온 물건이나 가격 인하는 없습니다.</p><a href="#/missions">맡긴 일 보기</a></div>`)
           : `<div class="report"><p>찾은 조건을 맡겨 두면 앱을 열 때마다 새 물건과 가격 인하를 골라 알려 드립니다.</p><a class="btn" href="#/find">조건 만들기</a></div>`}
         ${fav.length ? `<h2>관심 물건</h2>${listHtml(fav.slice(0, 5))}` : ""}
-        <h2>곧 마감되는 물건</h2>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}`;
+        <div class="row between head"><h2>곧 마감되는 물건</h2><a class="btn text" href="#/calendar">입찰 달력</a></div>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}`;
     },
 
     find(params) {
@@ -120,9 +120,35 @@
           ${p.rest ? `<div class="sub">반영하지 못한 말: ${esc(p.rest)}</div>` : ""}</div>` : ""}
         <div class="chips" role="group" aria-label="정렬">${Object.entries(Core.SORTS).map(([k, s]) => `<button class="chip" data-act="sort" data-v="${k}" aria-pressed="${k === f.sort}">${s.label}</button>`).join("")}</div>
         <div class="row between"><p class="sub num">물건 ${hits.length.toLocaleString()}건</p>
-          ${p.labels.length ? `<button class="text" data-act="mission-add">이 조건 맡기기</button>` : ""}</div>
+          <span class="row"><a class="btn text" href="#/calendar${f.q ? `?q=${encodeURIComponent(f.q)}` : ""}">달력으로 보기</a>
+          ${p.labels.length ? `<button class="text" data-act="mission-add">이 조건 맡기기</button>` : ""}</span></div>
         ${hits.length ? listHtml(hits.slice(0, f.shown)) : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
         ${hits.length > f.shown ? `<p><button class="wide" data-act="more">더 보기 (${(hits.length - f.shown).toLocaleString()}건 남음)</button></p>` : ""}`;
+    },
+
+    calendar(params) {
+      const q = params.get("q") || "", onlyFav = params.get("fav") === "1", day0 = Core.today(now());
+      const p = Core.parseQuery(q, S.items), fav = favs();
+      const days = Core.groupByEnd(S.items.filter((i) => Core.matches(i, p.cond, now()) && (!onlyFav || fav.includes(i.id))));
+      const first = [...days.keys()].sort()[0] || day0;
+      const sel = /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(params.get("d") || "") ? params.get("d") : first;
+      const ym = sel.slice(0, 7), list = (days.get(sel) || []).slice().sort(Core.SORTS.end.fn);
+      const link = (d, f = onlyFav) => `#/calendar?${new URLSearchParams({ ...(q && { q }), ...(f && { fav: "1" }), ...(d && { d }) })}`;
+      const monthLink = (n) => { const m = Core.shiftMonth(ym, n); return link([...days.keys()].sort().find((d) => d.startsWith(m)) || `${m}-01`); };
+      const label = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+      return `<h1>입찰 달력</h1><p class="sub">입찰이 마감되는 날에 물건 수를 표시합니다.</p>
+        ${p.labels.length ? `<div class="understood">${p.labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("")}</div>` : ""}
+        <div class="chips"><a class="btn chip" href="${esc(link("", false))}" ${onlyFav ? "" : 'aria-current="true"'}>${p.labels.length ? "조건에 맞는 물건" : "전체 물건"}</a><a class="btn chip" href="${esc(link("", true))}" ${onlyFav ? 'aria-current="true"' : ""}>관심 물건만</a></div>
+        <div class="row between"><a class="btn text" href="${esc(monthLink(-1))}">이전 달</a><b class="num">${ym.slice(0, 4)}년 ${+ym.slice(5)}월</b><a class="btn text" href="${esc(monthLink(1))}">다음 달</a></div>
+        <table class="cal num"><thead><tr>${[..."일월화수목금토"].map((w) => `<th scope="col">${w}</th>`).join("")}</tr></thead><tbody>
+        ${Core.monthWeeks(ym).map((w) => `<tr>${w.map((d) => {
+          if (!d) return "<td></td>";
+          const n = days.get(d)?.length || 0, cls = d === day0 ? "today" : "";
+          return `<td>${n ? `<a class="${cls}" href="${esc(link(d))}" aria-label="${label(d)}, ${n}건 마감" ${d === sel ? 'aria-current="date"' : ""}>${+d.slice(8)}<span>${n > 999 ? "999+" : n}</span></a>` : `<span class="off ${cls}">${+d.slice(8)}</span>`}</td>`;
+        }).join("")}</tr>`).join("")}</tbody></table>
+        <h2>${label(sel)} 마감 ${list.length.toLocaleString()}건</h2>
+        ${list.length ? listHtml(list.slice(0, PAGE)) : `<p class="empty">${onlyFav && !days.size ? "마감을 기다리는 관심 물건이 없습니다. 물건 화면에서 관심 저장을 눌러 주세요." : "이날 마감되는 물건이 없습니다."}</p>`}
+        ${list.length > PAGE ? `<p class="note">마감이 빠른 ${PAGE}건만 보여 드립니다. 찾기에서 조건을 좁혀 보세요.</p>` : ""}`;
     },
 
     missions() {
@@ -179,7 +205,7 @@
           <p>이 앱은 정부기관, 법원, 한국자산관리공사와 관계가 없는 개인 개발 앱입니다.</p>
           <p class="row"><a href="https://www.data.go.kr/data/15157207/openapi.do" target="_blank" rel="noopener noreferrer">온비드 자료</a><a href="https://www.data.go.kr/data/15126468/openapi.do" target="_blank" rel="noopener noreferrer">실거래가 자료</a><a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer">법원경매정보</a></p></div>
         <h2>내 정보</h2><div class="panel"><p>회원가입이 없습니다. 관심 물건, 맡긴 조건, 계산 내용은 이 기기에만 저장됩니다.</p>
-          <p class="row"><a href="privacy.html">개인정보 처리방침</a><a href="${esc(CFG.contact)}" target="_blank" rel="noopener noreferrer">문의</a></p>
+          <p class="row">${window.NativeApp ? "" : `<a href="../home/">소개</a>`}<a href="privacy.html">개인정보 처리방침</a><a href="${esc(CFG.contact)}" target="_blank" rel="noopener noreferrer">문의</a></p>
           <button data-act="wipe">저장한 내용 모두 지우기</button></div>`;
     },
   };
@@ -277,13 +303,14 @@
   function render() {
     const r = parseHash();
     const name = views[r.name] ? r.name : "home";
-    const moved = location.hash !== lastHash;
+    // 달력 안에서 날짜만 바꿀 때는 보던 위치를 지킨다
+    const moved = location.hash !== lastHash && !(name === "calendar" && lastHash?.startsWith("#/calendar"));
     lastHash = location.hash;
     // 물건 목록이 없어도 계산과 더보기는 쓸 수 있어야 한다
     view.innerHTML = !S.meta && !["calc", "more"].includes(name)
       ? `<h1>물건을 불러오지 못했습니다</h1><p>인터넷 연결을 확인하고 다시 시도하세요. 계산은 연결 없이도 쓸 수 있습니다.</p><button class="primary" data-act="reload">다시 시도</button>`
       : views[name](r.params, r.id);
-    const tab = name === "item" ? "find" : name;
+    const tab = ["item", "calendar"].includes(name) ? "find" : name;
     document.querySelectorAll(".tabs a").forEach((a) => {
       if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });

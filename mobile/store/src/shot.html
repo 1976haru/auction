@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko"><meta charset="UTF-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 100vw; height: 100vh; overflow: hidden; background: #0f6b5c; color: #fff; font-family: "Malgun Gothic", sans-serif; word-break: keep-all; }
+  iframe { border: 0; position: absolute; transform-origin: 0 0; background: #f6f7f5; }
+  h1 { position: absolute; left: 80px; right: 80px; top: 84px; font-size: 76px; line-height: 1.28; letter-spacing: -.045em; white-space: pre-line; }
+  .bezel { position: absolute; background: #172023; }
+</style>
+<body><script>
+  // 앱 화면을 축소판 그대로 찍는다. cap 이 있으면 스토어용(설명 포함), 없으면 화면만
+  const p = new URLSearchParams(location.search), cap = p.get("cap"), W = innerWidth, H = innerHeight;
+  const box = cap ? { x: 105, y: 340, w: W - 210, h: H - 340 } : { x: 0, y: 0, w: W, h: H };
+  if (cap) {
+    const h = document.createElement("h1"); h.textContent = cap; document.body.append(h);
+    const b = document.createElement("div"); b.className = "bezel";
+    b.style.cssText = `left:${box.x - 14}px;top:${box.y - 14}px;width:${box.w + 28}px;height:${box.h + 60}px;border-radius:58px 58px 0 0`;
+    document.body.append(b);
+  }
+  const f = document.createElement("iframe"), k = box.w / 375;
+  f.style.cssText = `left:${box.x}px;top:${box.y}px;width:375px;height:${box.h / k}px;transform:scale(${k});border-radius:${cap ? 44 / k : 0}px ${cap ? 44 / k : 0}px 0 0`;
+  f.src = "/docs/app/index.html" + p.get("hash");
+  f.onload = () => setTimeout(() => {
+    const el = p.get("to") && [...f.contentDocument.querySelectorAll("h1,h2")].find((e) => e.textContent.startsWith(p.get("to")));
+    if (el) f.contentWindow.scrollTo(0, el.getBoundingClientRect().top - 16);
+  }, 700);
+  document.body.append(f);
+</script></body></html>
