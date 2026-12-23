@@ -110,7 +110,7 @@
     } else if ((m = q.match(new RegExp(`${MONEY}\\s*(이하|미만|아래|안쪽|까지|이내|으로|로|짜리)?`)))) {
       cond.maxPrice = parseMoney(m[1]); add(`최저가 ${won(cond.maxPrice)} 이하`); eat(m[0]);
     }
-    if ((m = q.match(/(\d+)\s*(?:번|회)\s*(?:이상)?\s*유찰|유찰\s*(\d+)\s*(?:번|회)/))) {
+    if ((m = q.match(/(\d+)\s*(?:번|회)\s*(?:이상)?\s*유찰|유찰\s*(\d+)\s*(?:번|회)(?:\s*이상)?/))) {
       cond.minFail = +(m[1] || m[2]); add(`유찰 ${cond.minFail}회 이상`); eat(m[0]);
     } else if (/유찰/.test(q)) { cond.minFail = 1; add("유찰 1회 이상"); eat(/유찰(된|한)?/); }
     if ((m = q.match(/(\d+)\s*일\s*(?:이내|안|내)/))) {

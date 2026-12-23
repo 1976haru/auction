@@ -13,7 +13,7 @@ const page = (s) => s.replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]
 await edit("app/index.html", page);
 await edit("home/index.html", page);
 await edit("home/home.js", (s) => s.replace("`../app/#", "`../app/index.html#"));
-await edit("app/app.js", (s) => s.replace('href="../home/"', 'href="../home/index.html"'));
+await edit("app/app.js", (s) => s.replace('CFG.homeUrl || "../home/"', '"../home/index.html"'));
 await edit("app/config.js", (s) => `${s}
 // 미리보기 틀에서는 확인 창과 기기 저장소가 막힐 수 있다
 window.confirm = () => true;

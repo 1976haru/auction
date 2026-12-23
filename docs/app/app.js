@@ -32,6 +32,8 @@
   async function readData(r) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
+    // 수천 건에 되풀이되는 글은 표로 따로 받아 붙인다
+    if (d.texts) d.items = d.items.map(({ f, u, ...i }) => ({ ...d.base, start: i.end, ...i, flags: f.map((n) => ({ ...d.texts[n] })), unknowns: [...d.texts[u]] }));
     if (d.schema !== 1 || !Array.isArray(d.items)) throw new Error("알 수 없는 데이터 형식");
     d.items = d.items.filter(Core.validItem); // 한 건이 깨져도 나머지는 보여 준다
     if (!d.items.length) throw new Error("볼 수 있는 물건 없음");
@@ -62,7 +64,7 @@
     S.meta = data;
     const mine = own();
     data.items.forEach((i) => applyOwn(i, mine));
-    try { S.stats ??= await (await fetchData("data/stats.json")).json(); } catch (e) { console.warn("stats", String(e)); }
+    try { S.stats ??= await (await fetchData(CFG.dataUrl.replace(/[^/]+$/, "stats.json"))).json(); } catch (e) { console.warn("stats", String(e)); }
     S.items = data.items.filter((i) => Core.daysLeft(i.end, now()) >= 0);
     S.byId = new Map(S.items.map((i) => [i.id, i]));
     // 지난번보다 오래된 자료로 비교하면 다음에 이미 본 물건을 새 물건으로 알리게 된다
@@ -145,6 +147,7 @@
   const noPic = (type) => `<span class="pic none">${svg(ICONS[type] || ICONS.단독주택)}<small>사진 없음</small></span>`;
   const picHtml = (it) => (it.thumb ? `<img class="pic" src="${esc(it.thumb)}" alt="" loading="lazy" data-type="${esc(it.type)}" />` : S.meta?.mode === "sample" ? `<span class="pic scene">${scene(it)}</span>` : noPic(it.type));
   const isCourt = (it) => it.src === "court";
+  const hasMarket = () => S.items.some((i) => i.market), hasOnbid = () => S.items.some((i) => !isCourt(i));
   const srcTag = (it) => `<span class="src ${isCourt(it) ? "court" : "onbid"}">${isCourt(it) ? "법원경매" : "공매"}</span>`;
   const due = (it) => { const t = Core.dday(it.end, now()); return isCourt(it) ? t.replace("마감", "입찰") : t; };
   function itemHtml(it) {
@@ -157,7 +160,7 @@
       ${it.take ? `<span class="take full num">보증금 포함 ${Core.won(Core.realPrice(it))}</span>` : ""}
       <span class="full">${riskHtml(it)}</span></a></li>`;
   }
-  const listHtml = (items) => `<ul class="list">${items.map(itemHtml).join("")}</ul>`;
+  const listHtml = (items) => `<ul class="list goods">${items.map(itemHtml).join("")}</ul>`;
   const askHtml = (q, label) => `<form class="ask" data-form="ask" role="search"><input name="q" type="search" value="${esc(q)}" placeholder="예: 경기 아파트 4억 이하" aria-label="원하는 물건을 말로 입력" enterkeyhint="search" autocomplete="off" /><button class="primary">${label}</button></form>`;
   const EXAMPLES = ["법원경매 아파트 5억 이하", "서울 빌라 3억 이하", "시세보다 싼 아파트", "이번 주 마감 위험 낮은 물건", "유찰 3회 이상 토지 농지 제외"];
 
@@ -180,7 +183,7 @@
     S.items.forEach((i) => { if (i.sigungu && Core.matches(i, base, now())) rows.set(i.sigungu, (rows.get(i.sigungu) || 0) + 1); });
     return [...rows].sort((a, b) => a[0].localeCompare(b[0], "ko"));
   }
-  const TYPES = ["아파트", "빌라", "오피스텔", "단독주택", "상가", "토지", "공장/창고"];
+  const types = () => ["아파트", "빌라", "오피스텔", "단독주택", "상가", "토지", S.items.some((i) => i.type === "공장/창고") ? "공장/창고" : "기타"];
   function filterHtml(c) {
     const pick = (name, label, value, options) => {
       const list = value && !options.some(([v]) => String(v) === String(value)) ? [...options, [value, Core.describe({ [Core.FILTERS[name]]: value })[0]]] : options;
@@ -190,7 +193,7 @@
     return `<div class="chips" role="group" aria-label="조건 선택">
       ${pick("sido", "지역", d.sido, Core.SIDO_KEYS.map(same))}
       ${d.sido || d.area ? pick("area", "시군구", d.area, areasOf(d).map(([a]) => same(a))) : ""}
-      ${pick("type", "종류", d.type, [["주택", "주거용 전체"], ...TYPES.map(same)])}
+      ${pick("type", "종류", d.type, [["주택", "주거용 전체"], ...types().map(same)])}
       ${pick("max", "가격", d.maxPrice, [0.5, 1, 2, 3, 5, 10].map((e) => [e * 1e8, `${Core.won(e * 1e8)} 이하`]))}
       ${pick("fail", "유찰", d.minFail, [1, 2, 3].map((n) => [n, `${n}회 이상`]))}
       ${pick("days", "마감", d.maxDays, [3, 7, 14, 30].map((n) => [n, `${n}일 안`]))}
@@ -224,7 +227,7 @@
     const top = Math.max(1, ...Object.values(counts)), up = 0.72;
     return mapSvg(476, 98, 127.75, 36.2, (at) => Object.entries(SIDO_AT).map(([k, [lng, lat]]) => {
       const n = counts[k], [x, y] = at(lng, lat + (k === "제주" ? up : 0));
-      return `<a class="lv${n ? Math.ceil((n / top) * 3) : 0}" href="#/map?${esc(query(c.params, { sido: k, area: "" }))}" aria-label="${k} ${n}건"><rect x="${x - 23}" y="${y - 19}" width="46" height="38" rx="10"/><text x="${x}" y="${y - 4}">${k}</text><text class="n" x="${x}" y="${+y + 13}">${n > 999 ? "999+" : n}</text></a>`;
+      return `<a class="lv${n ? Math.ceil((n / top) * 3) : 0}" href="#/map?${esc(query(c.params, { sido: k, area: "" }))}" aria-label="${k} ${n}건"><rect x="${x - 23}" y="${y - 19}" width="46" height="38" rx="10"/><text x="${x}" y="${y - 4}">${k}</text><text class="n" x="${x}" y="${+y + 13}">${n.toLocaleString()}</text></a>`;
     }).join(""), "전국 지도, 지역별 물건 수")(up);
   }
   // 물건이 많으면 시군구, 그다음 동으로 묶어 한 표시로 보여 준다
@@ -242,22 +245,23 @@
     const xs = pts.map((i) => i.lng), ys = pts.map((i) => i.lat), many = pts.some((i) => i.n), H = many ? 400 : 330, mid = (a) => (Math.max(...a) + Math.min(...a)) / 2, span = (a) => Math.max(...a) - Math.min(...a);
     const k = Math.min(1600, (many ? 280 : 220) / Math.max(span(xs) * 0.81, 0.01), (many ? 340 : 200) / Math.max(span(ys), 0.01)), placed = [];
     return mapSvg(H, k, mid(xs), mid(ys), (at) => pts.map((i) => {
-      const [x0, y0] = at(i.lng, i.lat).map(Number), w = i.one ? 68 : 54, h = many ? 33 : 36;
+      const [x0, y0] = at(i.lng, i.lat).map(Number), name = (i.one ? i.sigungu.split(" ").pop() || i.dong : i.name.split(" ").pop()).slice(0, 5), w = i.one ? 68 : name.length > 3 ? 64 : 54, h = many ? 33 : 36;
       // 겹치지 않는 가장 가까운 자리를 찾는다
       const free = ([a, b]) => a >= w / 2 && a <= MAP_W - w / 2 && b >= h / 2 && b <= H - h / 2 && !placed.some(([p, q, v]) => Math.abs(p - a) < (v + w) / 2 + 2 && Math.abs(q - b) < h + 2);
       let spot = [x0, y0];
       for (let r = 0; r < 200 && !free(spot); r += 6) for (let t = 0; t < 16 && !free(spot); t++) spot = [x0 + r * Math.cos((t * Math.PI) / 8), y0 + r * Math.sin((t * Math.PI) / 8)];
+      // 제자리에서 너무 멀어지면 엉뚱한 곳처럼 보인다. 그런 지역은 아래 단추로만 고른다
+      if (!i.one && Math.hypot(spot[0] - x0, spot[1] - y0) > 40) return "";
       const [x, y] = spot.map((v) => +v.toFixed(1)); placed.push([x, y, w]);
       const it = i.one, price = it && (it.min >= 1e8 ? `${(it.min / 1e8).toFixed(1)}억` : Core.won(it.min));
-      const title = (it ? it.sigungu.split(" ").pop() || it.dong : i.name.split(" ").pop()).slice(0, 5);
-      return `<a class="pin ${(it ? isCourt(it) : i.court) ? "court" : "onbid"}" href="${esc(it ? `#/item/${encodeURIComponent(it.id)}` : i.href)}" aria-label="${esc(i.name)} ${it ? Core.won(it.min) : `${i.n}건`}">${many ? "" : `<path d="M${x0} ${y0}L${x} ${y}"/><circle cx="${x0}" cy="${y0}" r="3"/>`}<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="9"/><text x="${x}" y="${y - 3}">${esc(title)}</text><text class="n" x="${x}" y="${y + 13}">${it ? price : `${i.n}건`}</text></a>`;
+      return `<a class="pin ${(it ? isCourt(it) : i.court) ? "court" : "onbid"}" href="${esc(it ? `#/item/${encodeURIComponent(it.id)}` : i.href)}" aria-label="${esc(i.name)} ${it ? Core.won(it.min) : `${i.n}건`}">${many ? "" : `<path d="M${x0} ${y0}L${x} ${y}"/><circle cx="${x0}" cy="${y0}" r="3"/>`}<rect x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="9"/><text x="${x}" y="${y - 3}">${esc(name)}</text><text class="n" x="${x}" y="${y + 13}">${it ? price : `${i.n}건`}</text></a>`;
     }).join(""), `${sido} 물건 위치`)(0);
   }
 
   // ── 화면 ──
   const views = {
     home() {
-      const by = (f, n = 5) => S.items.filter(f).sort(Core.SORTS.end.fn).slice(0, n), soon = by(() => true);
+      const by = (f, n = 5) => S.items.filter(f).sort(Core.SORTS.end.fn).slice(0, n), soon = by((i) => Core.daysLeft(i.end, now()) >= (isCourt(i) ? 1 : 0));
       const deals = S.items.filter((i) => Core.gap(i) > 0 && Core.riskLevel(i) !== "high").sort(Core.SORTS.gap.fn).slice(0, 4);
       const ms = missions(), news = ms.filter((m) => m.unread);
       const fav = favs().map((id) => S.byId.get(id)).filter(Boolean).sort(Core.SORTS.end.fn);
@@ -265,13 +269,14 @@
       return `<h1>어떤 물건을 찾고 있나요?</h1>
         <p class="sub">${updatedText()}</p>
         ${askHtml("", "찾기")}
-        <div class="chips">${EXAMPLES.map((e) => `<a class="btn chip" href="#/find?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join("")}</div>
-        <nav class="doors num" aria-label="경매 종류"><a class="court" href="#/find?src=court"><b>법원경매</b><span>${hasCourt() ? `${n("court")}건` : "직접 점검"}</span></a><a class="onbid" href="#/find?src=onbid"><b>공매</b><span>${n("onbid")}건</span></a></nav>
-        <nav class="kinds" aria-label="종류별로 찾기">${TYPES.map((t) => `<a href="#/find?${esc(query([], { type: t }))}">${svg(ICONS[t])}${t}</a>`).join("")}<a href="#/map?q=">${svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>')}지도</a></nav>
+        <div class="chips">${EXAMPLES.filter((e) => hasMarket() || !e.includes("시세")).map((e) => `<a class="btn chip" href="#/find?q=${encodeURIComponent(e)}">${esc(e)}</a>`).join("")}</div>
+        <nav class="doors num" aria-label="경매 종류"><a class="court" href="#/find?src=court"><b>법원경매</b><span>${hasCourt() ? `${n("court")}건` : "직접 점검"}</span></a><a class="onbid" href="#/find?src=onbid"><b>공매</b><span>${hasOnbid() ? `${n("onbid")}건` : "연결 준비 중"}</span></a></nav>
+        <nav class="kinds" aria-label="종류별로 찾기">${types().map((t) => `<a href="#/find?${esc(query([], { type: t }))}">${svg(ICONS[t] || ICONS["공장/창고"])}${t}</a>`).join("")}<a href="#/map?q=">${svg('<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>')}지도</a></nav>
         ${news.length ? `<h2>맡긴 일 보고</h2>${news.map(reportHtml).join("")}` : ""}
         ${briefHtml(fav)}
         ${fav.length ? `<div class="row between head"><h2>관심 물건</h2>${fav.length > 1 ? `<a class="btn text" href="#/compare">나란히 비교</a>` : ""}</div>${listHtml(fav.slice(0, 5))}<p><button class="text" data-act="table" data-v="favs">관심 물건을 표로 복사</button></p>` : ""}
         <a class="report guide" href="#/guide"><b>경매가 처음이신가요?</b><span class="sub">물건 고르기부터 열쇠 받기까지 6단계로 알려 드립니다.</span></a>
+        ${!hasMarket() && S.items.length ? `<h2>비서가 고른 물건</h2><div class="report"><p class="sub">전국 물건에서 위험 표시와 통계 평균을 비교했습니다. 권리는 아직 확인하지 않았습니다.</p>${pickHtml(S.items)}</div>` : ""}
         ${deals.length ? `<h2>시세보다 싼 물건</h2><p class="sub">떠안을 보증금까지 더해 비교했고, 높은 위험 신호가 있는 물건은 뺐습니다.</p>${listHtml(deals)}` : ""}
         <div class="row between head"><h2>입찰이 가까운 물건</h2><a class="btn text" href="#/calendar">입찰 달력</a></div>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}
         ${news.length ? "" : ms.length ? `<h2>맡긴 일</h2><div class="report"><p>맡긴 조건 ${ms.length}개를 확인했습니다. 새로 나온 물건이나 가격 인하는 없습니다.</p><a href="#/missions">맡긴 일 보기</a></div>`
@@ -293,7 +298,7 @@
         <div class="row between"><p class="sub num count">물건 ${hits.length.toLocaleString()}건</p>
           <select class="plain" data-sort aria-label="정렬">${Object.entries(Core.SORTS).map(([k, s]) => `<option value="${k}" ${k === f.sort ? "selected" : ""}>${s.label}</option>`).join("")}</select></div>
         <div class="row tools">${c.labels.length ? `<button data-act="mission-add">이 조건 맡기기</button><a class="btn text" href="#/find?q=">조건 지우기</a>` : ""}${hits.length ? `<button class="text" data-act="table" data-v="find">표로 복사</button>` : ""}</div>
-        ${hits.length ? listHtml(hits.slice(0, f.shown)) : c.cond.src === "court" && !hasCourt() ? noCourt() : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
+        ${hits.length ? listHtml(hits.slice(0, f.shown)) : c.cond.src === "court" && !hasCourt() ? noCourt() : c.cond.src === "onbid" && !hasOnbid() ? `<div class="panel"><h3>공매 자료는 연결 준비 중입니다</h3><p>지금은 법원경매 물건만 볼 수 있습니다.</p><div class="row"><a class="btn" href="#/find?src=court">법원경매 보기</a><a class="btn" href="https://www.onbid.co.kr" target="_blank" rel="noopener noreferrer">온비드 열기</a></div></div>` : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
         ${hits.length > f.shown ? `<p><button class="wide" data-act="more">더 보기 (${(hits.length - f.shown).toLocaleString()}건 남음)</button></p>` : ""}`;
     },
 
@@ -303,7 +308,7 @@
       const hits = sel ? S.items.filter((i) => Core.matches(i, c.cond, now())).sort(Core.SORTS.end.fn) : [], pins = sel ? areaMap(hits, sel, c.params) : "";
       return `<h1>지도에서 찾기</h1>${srcSwitch("map", c)}${filterHtml(c)}${viewSwitch("map", c.params)}
         ${sel ? `<div class="row between head"><h2>${esc(sel)} ${hits.length.toLocaleString()}건</h2><a class="btn text" href="#/map?${esc(query(c.params, { sido: "", area: "" }))}">전국 보기</a></div>
-          ${pins ? `${pins}<p class="note">표시를 누르면 그 지역이나 물건으로 갑니다. 동네 정도만 맞춘 대략적인 위치입니다.</p>` : ""}
+          ${pins ? `${pins}<p class="note">표시를 누르면 그 지역이나 물건으로 갑니다. 동네 정도만 맞춘 대략적인 위치입니다.${areas.length > 1 ? " 자리가 좁아 빠진 지역은 아래 단추에 있습니다." : ""}</p>` : ""}
           ${areas.length > 1 ? `<div class="chips">${areas.map(([a, n]) => `<a class="btn chip" href="#/map?${esc(query(c.params, { sido: sel, area: a === c.cond.area ? "" : a }))}" ${a === c.cond.area ? 'aria-current="true"' : ""}>${esc(a)} ${n}</a>`).join("")}</div>` : ""}
           ${hits.length ? listHtml(hits.slice(0, PAGE)) : `<p class="empty">이 지역에는 조건에 맞는 물건이 없습니다.</p>`}
           ${hits.length > PAGE ? `<p><a class="btn wide" href="#/find?${esc(query(c.params))}">목록에서 모두 보기</a></p>` : ""}`
@@ -344,12 +349,12 @@
       const it = S.byId.get(id);
       if (!it) return `<h1>볼 수 없는 물건입니다</h1><p>입찰이 끝났거나 목록에서 빠진 물건입니다.</p><a class="btn" href="#/find">다른 물건 찾기</a>`;
       const r = Core.ratio(it), g = Core.gap(it), fav = favs().includes(it.id), lv = Core.riskLevel(it), court = isCourt(it), ev = Core.eviction(it);
-      const place = [it.sido, it.sigungu, it.dong].filter(Boolean).join(" "), site = court ? "법원경매정보" : "온비드";
+      const place = [it.sido, it.sigungu, it.dong].filter(Boolean).join(" "), lot = addressOf(it), site = court ? "법원경매정보" : "온비드";
       const secs = [["risk", "위험"], ...(court ? [["rights", "권리와 배당"]] : []), ["price", "시세"], ...(court ? [["fore", "예상 낙찰가"], ["docs", "법원 서류"]] : []), ["reg", "등기부"], ["prep", "입찰 준비"], ["info", "기본 정보"]];
       return `${it.thumb ? `<img class="hero-photo" src="${esc(it.thumb)}" alt="물건 사진" loading="lazy" />` : S.meta.mode === "sample" ? `<div class="hero-photo scene">${scene(it)}<small>예시 그림</small></div>` : ""}
-        <p class="tagline">${srcTag(it)}<span>${esc([it.kind, it.usage || it.type].filter(Boolean).join(", "))}</span></p>
+        <p class="tagline">${srcTag(it)}<span>${esc([it.kind === "법원경매" ? "" : it.kind, !it.usage || it.usage.includes(",") ? it.type : it.usage].filter(Boolean).join(", "))}</span></p>
         <h1>${esc(it.name)}</h1>
-        <p class="sub">${esc(place)} <a href="https://map.kakao.com/link/search/${encodeURIComponent(place)}" target="_blank" rel="noopener noreferrer">카카오맵에서 동네 보기</a></p>
+        <p class="sub">${esc(place)} <a href="https://map.kakao.com/link/search/${encodeURIComponent(lot)}" target="_blank" rel="noopener noreferrer">카카오맵에서 ${lot === place ? "동네" : "위치"} 보기</a></p>
         <div class="summary num"><div><span>${court ? "최저매각가격" : "최저입찰가"}</span><b class="big">${Core.won(it.min)}</b><span>${r === null ? "" : `감정가의 ${Math.round(r * 100)}%`}</span></div>
           <div class="when ${Core.daysLeft(it.end, now()) <= 3 ? "soon" : ""}"><span>${court ? "매각기일" : "입찰 마감"}</span><b class="big">${due(it)}</b><span>${fmtDt(it.end).slice(5)}</span></div></div>
         ${it.take ? `<div class="result bad num"><p><b>싸 보이지만 실제 부담은 더 큽니다.</b></p><dl class="facts"><dt>최저가</dt><dd>${Core.won(it.min)}</dd><dt>떠안을 보증금 (예상)</dt><dd>+ ${Core.won(it.take)}</dd><dt>실제 부담 (예상)</dt><dd><b>${Core.won(Core.realPrice(it))}</b></dd></dl></div>` : ""}
@@ -369,10 +374,10 @@
             <dt>거래 범위</dt><dd>${Core.won(it.market.low)} ~ ${Core.won(it.market.high)}</dd>
             <dt>${it.take ? "실제 부담과 차이" : "최저가와 차이"}</dt><dd><b>${g === null ? "알 수 없음" : g > 0 ? `${Core.won(g)} 쌈` : g < 0 ? `${Core.won(-g)} 비쌈` : "같음"}</b></dd></dl>
             <p class="note">같은 동에서 면적이 비슷한 거래 ${it.market.count}건 기준이며 단지, 층, 상태 차이는 반영하지 않았습니다. 낙찰가는 보통 최저가보다 높습니다.</p>`
-          : `<p>${it.share ? "지분 물건이라 전체 시세와 비교하지 않습니다." : "비교할 만한 최근 실거래가 충분하지 않습니다. 주변 중개업소에서 시세를 확인하세요."}</p>`}</div>
+          : `<p>${it.share ? "지분 물건이라 전체 시세와 비교하지 않습니다." : !hasMarket() ? "실거래가 자료는 연결 준비 중입니다. 국토교통부 실거래가 공개시스템에서 직접 확인하세요." : "비교할 만한 최근 실거래가 충분하지 않습니다. 주변 중개업소에서 시세를 확인하세요."}</p>`}</div>
         ${court ? foreHtml(it) + docsHtml(it) : ""}
         <h2 id="s-reg" tabindex="-1">등기부 확인</h2><div class="panel"><p>등기부는 대법원 인터넷등기소에서 수수료를 내고 열람합니다. 열람한 글을 붙여 넣으면 권리 순서를 정리해 드립니다.</p>
-          <div class="row"><button data-act="copy" data-v="${esc(place)}" data-name="주소">주소 복사</button><a class="btn" href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer">인터넷등기소 열기</a><a class="btn" href="#/calc?tab=registry${court ? `&item=${encodeURIComponent(it.id)}` : ""}">등기부 글 정리</a></div></div>
+          <div class="row"><button data-act="copy" data-v="${esc(lot)}" data-name="주소">주소 복사</button><a class="btn" href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer">인터넷등기소 열기</a><a class="btn" href="#/calc?tab=registry${court ? `&item=${encodeURIComponent(it.id)}` : ""}">등기부 글 정리</a></div></div>
         <h2 id="s-prep" tabindex="-1">입찰 준비</h2><div class="panel">${prepHtml(it)}</div>
         <h2 id="s-info" tabindex="-1">기본 정보</h2><div class="panel"><dl class="facts num">
           <dt>감정가</dt><dd>${Core.won(it.appraisal)}</dd><dt>유찰</dt><dd>${it.fail}회</dd>
@@ -421,11 +426,11 @@
         ${window.NativeApp ? `<h2>알림</h2><div class="panel"><label class="check"><input type="checkbox" data-act="daily" ${t ? "checked" : ""} />매일 아침 8시에 맡긴 일 확인 알림</label>
           <h3>관심 물건 입찰 알림</h3><div class="row">${LEADS.map(([h, l]) => `<label class="check"><input type="checkbox" data-act="lead" value="${h}" ${leads().includes(h) ? "checked" : ""} />${l}</label>`).join("")}</div><p class="note">알림은 기기가 스스로 울리며 서버를 거치지 않습니다.</p></div>` : ""}
         <h2>용어</h2><div class="panel">${GLOSSARY.map(([k, v]) => `<details><summary>${k}</summary><p>${v}</p></details>`).join("")}</div>
-        <h2>자료 출처</h2><div class="panel"><p>공매 물건은 한국자산관리공사 온비드, 시세는 국토교통부 실거래가를 공공데이터포털을 통해 받습니다.${hasCourt() && S.meta?.mode === "sample" ? " 법원경매 물건은 화면을 보여 드리려고 만든 예시입니다." : hasCourt() ? " 법원경매 물건의 출처는 대한민국 법원 법원경매정보(courtauction.go.kr)입니다. 매각공고 목록만 옮겼으며, 이후 바뀐 내용은 원문이 우선합니다." : ""}</p>
+        <h2>자료 출처</h2><div class="panel"><p>${hasOnbid() ? "공매 물건은 한국자산관리공사 온비드, 시세는 국토교통부 실거래가를 공공데이터포털을 통해 받습니다." : "공매 물건과 실거래가는 연결 준비 중입니다."}${hasCourt() && S.meta?.mode === "sample" ? " 법원경매 물건은 화면을 보여 드리려고 만든 예시입니다." : hasCourt() ? " 법원경매 물건의 출처는 대한민국 법원 법원경매정보(courtauction.go.kr)입니다. 매각공고 목록만 옮겼으며, 이후 바뀐 내용은 원문이 우선합니다." : ""}</p>
           <p>이 앱은 정부기관, 법원, 한국자산관리공사와 관계가 없는 개인 개발 앱입니다.</p>
           <p class="row"><a href="https://www.data.go.kr/data/15157207/openapi.do" target="_blank" rel="noopener noreferrer">온비드 자료</a><a href="https://www.data.go.kr/data/15126468/openapi.do" target="_blank" rel="noopener noreferrer">실거래가 자료</a><a href="https://www.courtauction.go.kr" target="_blank" rel="noopener noreferrer">법원경매정보</a></p></div>
         <h2>내 정보</h2><div class="panel"><p>회원가입이 없습니다. 관심 물건, 맡긴 조건, 물건에 저장한 권리 내용은 이 기기에만 저장됩니다.</p>
-          <p class="row">${window.NativeApp ? "" : `<a href="../home/">소개</a>`}<a href="privacy.html">개인정보 처리방침</a><a href="${esc(CFG.contact)}" target="_blank" rel="noopener noreferrer">문의</a></p>
+          <p class="row">${window.NativeApp ? "" : `<a href="${CFG.homeUrl || "../home/"}">소개</a>`}<a href="privacy.html">개인정보 처리방침</a><a href="${esc(CFG.contact)}" target="_blank" rel="noopener noreferrer">문의</a></p>
           <button data-act="wipe">저장한 내용 모두 지우기</button></div>`;
     },
   };
@@ -484,6 +489,11 @@
   }
   function fmtDt(s) { return s ? s.replace("T", " ").replace(/-/g, ".") : "미기재"; }
   function area(m2) { return `${m2.toLocaleString()}㎡ (${(m2 / 3.3058).toFixed(1)}평)`; }
+  // 법원 물건은 이름 앞에 지번이 있다. 읍면인데 리가 없으면 엉뚱한 곳이 나오므로 동네까지만 쓴다
+  function addressOf(it) {
+    const m = isCourt(it) && it.dong && it.name.startsWith(it.dong + " ") && it.name.match(/^\S+ (\S+리 )?(산 ?)?\d+(-\d+)?(?=\s|$)/);
+    return [it.sido, it.sigungu, m && (m[1] || !/[읍면]$/.test(it.dong)) ? m[0] : it.dong].filter(Boolean).join(" ");
+  }
   function updatedText() {
     const m = S.meta;
     if (!m) return "";

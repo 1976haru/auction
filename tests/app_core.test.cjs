@@ -297,3 +297,8 @@ test("다음 할 일은 하나", () => {
   assert.equal(C.nextStep(lot({ rights: [] }), { cap: 8e8 }, NOW2).key, "visit");
   assert.equal(C.nextStep(lot({ end: "2026-12-24T10:00" }), {}, NOW2).key, "check");
 });
+
+test("유찰 N회 이상을 남김없이 읽는다", () => {
+  const p = C.parseQuery("아파트 유찰 1회 이상", []);
+  assert.deepEqual([p.cond.minFail, p.rest], [1, ""]);
+});

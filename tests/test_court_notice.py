@@ -151,3 +151,12 @@ def test_daily_trial_ends_after_seven_days(tmp_path, monkeypatch):
     monkeypatch.setattr(cc.cn, "collect", lambda *a, **k: ([], {"requests": 0, "expected": 0}))
     days = [cc.daily(datetime(2026, 12, 24 + n, 4, 10, tzinfo=cn.KST)) for n in range(8)]
     assert days == [0] * 7 + [1]
+
+
+def test_village_name_kept():
+    now = datetime(2026, 12, 20, tzinfo=cn.KST)
+    base = {"srnSaNo": "2026타경1", "maeGiil": "20261230", "dspslUsgNm": "전답", "hjguDong": "반남면", "daepyoLotno": "723-1",
+            "gamevalAmt": "100", "minmaePrice": "100"}
+    assert cn.to_record([{**base, "hjguRd": "신촌리"}], now)["name"] == "반남면 신촌리 723-1"
+    assert cn.to_record([{**base, "printSt": "전라남도 나주시 반남면 신촌리 723-1"}], now)["name"] == "반남면 신촌리 723-1"
+    assert cn.to_record([base], now)["name"] == "반남면 723-1"

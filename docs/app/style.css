@@ -132,7 +132,7 @@ select.plain { width: auto; field-sizing: content; border: 0; background: none; 
 .areas a { display: flex; justify-content: space-between; padding: 13px 16px; color: inherit; text-decoration: none; } .areas .num { color: var(--accent); font-weight: 650; }
 .pic svg:not([viewBox="0 0 24 24"]), .scene svg { width: 100%; height: 100%; stroke: none; display: block; }
 .pic.scene { overflow: hidden; display: block; } .hero-photo.scene { height: 200px; overflow: hidden; position: relative; } .hero-photo small { position: absolute; right: 10px; bottom: 8px; background: #172023cc; color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 6px; }
-.tagline { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--sub); }
+.tagline { white-space: nowrap; display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--sub); }
 .src { font-size: 13px; font-weight: 700; padding: 1px 8px; border-radius: 6px; white-space: nowrap; } .src.court { background: var(--court-soft); color: var(--court); } .src.onbid { background: var(--accent-soft); color: var(--accent); }
 .item .name { font-size: 17px; line-height: 1.4; } .take { color: var(--danger); font-weight: 650; font-size: 15px; }
 .doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; } .doors a { display: flex; flex-direction: column; padding: 16px; border-radius: 14px; text-decoration: none; min-height: 88px; justify-content: center; } .doors b { font-size: 20px; } .doors span { font-size: 17px; }
@@ -161,3 +161,12 @@ textarea { font: inherit; font-size: 15px; color: var(--ink); width: 100%; paddi
 @media print { .tabs, .toast, .noprint, #banner, header { display: none !important; } body, main { background: #fff; padding: 0; margin: 0; } #paper, #paper :is(p, li, dt, dd, td, th, span, b, h3) { font-size: 12px; } #paper h1 { font-size: 20px; } #paper h2 { font-size: 14px; margin: 12px 0 4px; break-after: avoid; } #paper .big { font-size: 17px; } #paper .rights li, #paper .dist :is(td, th) { padding: 5px 8px; } #paper .facts { gap: 3px 16px; } #paper li, #paper tr, .verdict { break-inside: avoid; } }
 .brief { margin-top: 20px; border-left: 5px solid var(--accent); } .brief h2 { margin-top: 0; } .brief .event p { margin: 2px 0 0; font-weight: 400; } .brief h3 { margin: 12px 0 6px; } .next { margin: 14px 0; border-left: 5px solid var(--accent); } .next p { margin: 2px 0 0; }
 .picks { padding-left: 22px; margin: 6px 0; } .picks li { margin-bottom: 12px; } .picks a { font-weight: 650; } .picks .sub { display: block; } .picks p { margin: 2px 0 0; font-size: 15px; } .report h4 { margin: 12px 0 4px; font-size: 16px; } .panel h3 { margin-top: 16px; }
+/* 컴퓨터 화면: 메뉴를 위로 올리고 목록을 두 줄로 놓는다 */
+@media screen and (min-width: 960px) {
+  body { padding-top: 72px; padding-bottom: 40px; } main { max-width: 1080px; }
+  .tabs { top: 0; bottom: auto; height: 60px; padding: 0 calc(50% - 524px); border-top: 0; border-bottom: 1px solid var(--line); }
+  .tabs a { flex-direction: row; gap: 8px; font-size: 16px; } .toast { bottom: 24px; }
+  .goods { display: grid; grid-template-columns: 1fr 1fr; background: none; border: 0; border-radius: 0; gap: 12px; overflow: visible; } .goods > li { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; } .goods > li + li { border-top: 1px solid var(--line); }
+  .kinds { grid-template-columns: repeat(8, 1fr); } .ask { max-width: 720px; }
+}
+@media (max-width: 420px) { .item { grid-template-columns: 90px minmax(0, 1fr); gap: 3px 12px; padding: 14px; } .item .pic { width: 90px; } .item .tagline { font-size: 14px; gap: 6px; } .item .due { font-size: 15px; } }

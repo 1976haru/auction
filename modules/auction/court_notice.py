@@ -287,7 +287,12 @@ def to_record(rows: list[dict], now: datetime) -> dict | None:
         return None
     usage = _s(row, "dspslUsgNm")
     si, gu, dong = (_s(row, k) for k in ("hjguSido", "hjguSigu", "hjguDong"))
-    name = " ".join(x for x in (dong, _s(row, "daepyoLotno"), _s(row, "buldNm"), _s(row, "buldList")) if x)
+    # 읍면은 리까지 있어야 어디인지 알 수 있다. 전용 칸이 비면 주소 글에서 찾는다
+    ri = _s(row, "hjguRd")
+    if not ri and dong.endswith(("읍", "면")):
+        m = re.search(re.escape(dong) + r"\s+([가-힣]+\d*리)(?=\s|$)", " ".join(_s(row, k) for k in ("printSt", "convAddr")))
+        ri = m[1] if m else ""
+    name = " ".join(x for x in (dong, ri, _s(row, "daepyoLotno"), _s(row, "buldNm"), _s(row, "buldList")) if x)
     kind = _type(usage, name)
     appraisal = _won(row.get("gamevalAmt"))
     price = _won(row.get("notifyMinmaePrice1")) or _won(row.get("minmaePrice")) or appraisal
