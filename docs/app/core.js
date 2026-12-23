@@ -59,6 +59,7 @@
     ["단독", "단독주택"], ["다가구", "단독주택"], ["주택", "주택"], ["상가", "상가"], ["공장", "공장/창고"],
     ["창고", "공장/창고"], ["토지", "토지"], ["땅", "토지"], ["임야", "토지"], ["농지", "토지"],
   ];
+  const COMMON = new Set([...TYPES.map((t) => t[0]), "대지", "전용", "건물"]);
   const HOUSING = ["아파트", "빌라", "오피스텔", "단독주택"];
   const EXCLUDES = [
     ["지분", ["share"], "지분 제외"], ["유치권", ["lien"], "유치권 제외"],
@@ -76,6 +77,19 @@
   }
   const MONEY = "(\\d[\\d.,]*\\s*억(?:\\s*\\d[\\d.,]*\\s*천만?)?(?:\\s*\\d[\\d,]*\\s*만)?|\\d[\\d.,]*\\s*천만|\\d[\\d,]*\\s*만)\\s*원?";
 
+  const PYEONG = 3.305785;
+  function areaLabel(c) {
+    const f = (n) => `${Math.round(n)}㎡(${Math.round(n / PYEONG)}평)`;
+    return c.minArea && c.maxArea ? `면적 ${f(c.minArea)}~${f(c.maxArea)}` : c.minArea ? `면적 ${f(c.minArea)} 이상` : `면적 ${f(c.maxArea)} 이하`;
+  }
+  // 물건번호까지 적으면 그 물건만, 숫자만 적으면 사건번호 뒷자리로 본다
+  function sameNo(it, no) {
+    const mine = (it.mgmtNo || "").replace(/\s/g, ""), [, base] = mine.match(/^(\d{4}타경\d+)/) || [];
+    if (!base) return mine.includes(no);
+    if (/^\d+$/.test(no)) return base.endsWith(`타경${+no}`);
+    const want = no.replace(/^(\d{4})-0*(\d+)$/, "$1타경$2");
+    return want === base || want === mine || want === `${mine}(1)`;
+  }
   function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
   function parseQuery(text, items) {
@@ -85,6 +99,24 @@
     const labels = [];
     const add = (label) => { if (!labels.includes(label)) labels.push(label); };
     const eat = (s) => { q = q.replace(s, " "); };
+    let m;
+
+    // 사건번호와 관리번호. 금액이나 면적으로 읽히기 전에 먼저 떼어 낸다
+    if ((m = q.match(/(\d{4})\s*타\s*경\s*(\d+)(?:\s*\(\s*(\d+)\s*\))?/))) cond.no = `${m[1]}타경${+m[2]}${m[3] ? `(${m[3]})` : ""}`;
+    else if ((m = q.match(/\d{4,}(?:-\d{2,})+/)) || (m = q.match(/^\d{4,7}$/))) cond.no = m[0];
+    if (cond.no) { add(`번호 ${cond.no}`); eat(m[0]); }
+
+    const UNIT = "(㎡|m2|m²|제곱미터|평)", sqm = (n, unit) => Math.round(+n * (unit === "평" ? PYEONG : 1) * 10) / 10;
+    const HEAD = "(?:(?:전용\\s*면적|전용|건물\\s*면적|토지\\s*면적|면적|넓이)(?:이|은|가)?\\s*)";
+    if ((m = q.match(new RegExp(`${HEAD}?(\\d+(?:\\.\\d+)?)\\s*${UNIT}?\\s*(?:에서|부터|~|-)\\s*(\\d+(?:\\.\\d+)?)\\s*${UNIT}(?:\\s*(?:사이|까지))?`)))) {
+      cond.minArea = sqm(m[1], m[2] || m[4]); cond.maxArea = sqm(m[3], m[4]);
+    } else if ((m = q.match(new RegExp(`${HEAD}?(\\d+(?:\\.\\d+)?)\\s*${UNIT}\\s*(이상|넘는|초과|이하|미만|아래|까지|이내|대)?`)))
+      || (m = q.match(new RegExp(`${HEAD}(\\d+(?:\\.\\d+)?)()\\s*(이상|넘는|초과|이하|미만|아래|까지|이내|대)?(?![\\d.,]*\\s*[억천만%])`)))) {
+      const how = m[3] || "";
+      if (!/이하|미만|아래|까지|이내/.test(how)) cond.minArea = sqm(m[1], m[2]);
+      if (!/이상|넘는|초과/.test(how)) cond.maxArea = sqm(/이하|미만|아래|까지|이내/.test(how) ? +m[1] : +m[1] + (how === "대" ? 10 : 1), m[2]);
+    }
+    if (cond.minArea || cond.maxArea) { add(areaLabel(cond)); eat(m[0]); }
 
     // 제외 조건을 먼저 떼어 내야 '농지 제외'가 '토지 찾기'로 읽히지 않는다
     const neg = "(?:이|가|은|는|을|를|도|매각|물건|있는)*\\s*(?:것은|거는|건)?\\s*(?:제외|빼|뺀|없는|없이|말고|아닌)[가-힣]*";
@@ -101,7 +133,7 @@
       eat(/(고?위험[^,]{0,6}(제외|빼|없는|낮은|적은)[가-힣]*|안전한|저위험)/);
     }
 
-    let m = q.match(new RegExp(`${MONEY}\\s*(?:에서|부터|~|-)\\s*${MONEY}`));
+    m = q.match(new RegExp(`${MONEY}\\s*(?:에서|부터|~|-)\\s*${MONEY}`));
     if (m) {
       cond.minPrice = parseMoney(m[1]); cond.maxPrice = parseMoney(m[2]);
       add(`최저가 ${won(cond.minPrice)}~${won(cond.maxPrice)}`); eat(m[0]);
@@ -116,7 +148,7 @@
     if ((m = q.match(/(\d+)\s*일\s*(?:이내|안|내)/))) {
       cond.maxDays = +m[1]; add(`${m[1]}일 안에 마감`); eat(m[0]);
     } else if (/이번\s*주|임박|곧\s*마감/.test(q)) {
-      cond.maxDays = 7; add("7일 안에 마감"); eat(/이번\s*주|(마감\s*)?임박(한)?|곧\s*마감/);
+      cond.maxDays = 7; add("7일 안에 마감"); eat(/이번\s*주(\s*(안에\s*)?마감)?|(마감\s*)?임박(한)?|곧\s*마감/);
     }
     if ((m = q.match(/감정가(?:의|보다|대비)?\s*(\d{2})\s*(?:%|퍼센트|프로)\s*(?:이하|아래)?/))) {
       cond.maxRatio = +m[1] / 100; add(`감정가의 ${m[1]}% 이하`); eat(m[0]);
@@ -132,10 +164,12 @@
       if (q.includes(v)) { cond.sido = k; add(k); eat(new RegExp(v + "도?")); break; }
     }
     // 시군구·동은 실제 물건에 있는 이름만 인식한다
-    const parts = new Set();
-    (items || []).forEach((it) => `${it.sigungu} ${it.dong}`.split(" ").forEach((p) => p.length > 1 && parts.add(p)));
-    for (const p of [...parts].sort((a, b) => b.length - a.length)) {
-      const short = p.length > 2 ? p.replace(/(시|군|구|읍|면|동|리)$/, "") : p;
+    // '성남'은 성남동보다 성남시로 읽는다. 그래서 시군구를 먼저 본다
+    const names = (k) => new Set((items || []).flatMap((it) => (it[k] || "").split(" ")).filter((p) => p.length > 1)), long = (a, b) => b.length - a.length;
+    const cities = names("sigungu"), parts = new Set([...[...cities].sort(long), ...[...names("dong")].sort(long)]);
+    for (const p of parts) {
+      let short = p.length > 2 ? p.replace(/(시|군|구|읍|면|동|리)$/, "") : p;
+      if (COMMON.has(short)) short = p; // '토지'는 구례군 토지면이 아니라 땅을 찾는 말이다
       const re = new RegExp(`(^|\\s)(${escapeRe(p)}|${escapeRe(short)})(?=\\s|에|의|쪽|$)`);
       if (re.test(q)) { cond.area = p; add(p); eat(re); break; }
     }
@@ -145,8 +179,15 @@
       if (q.includes(word)) { cond.type = type; add(type === "주택" ? "주거용 전체" : type); eat(new RegExp(word + "들?")); break; }
     }
 
-    const rest = q.replace(/찾아\s*(줘|주세요|봐)?|보여\s*(줘|주세요)?|알려\s*(줘|주세요)?|추천\s*(해\s*줘|해)?|물건|매물|경매|공매|싼|저렴한|괜찮은|좋은|중에서|중|에서|에|의|만|인|된|있는|나온|것|거|조건|으로|이하|좀|요/g, " ")
+    let rest = q.replace(/찾아\s*(줘|주세요|봐)?|보여\s*(줘|주세요)?|알려\s*(줘|주세요)?|추천\s*(해\s*줘|해)?|물건|매물|경매|공매|싼|저렴한|괜찮은|좋은|중에서|중|에서|에|의|만|인|된|있는|나온|것|거|조건|으로|이하|좀|요/g, " ")
       .replace(/[,.?!~]/g, " ").replace(/\s+/g, " ").trim();
+    // 남은 말이 물건 이름에 있으면 이름으로 찾는다 (단지, 건물, 리). 지역 이름은 이름 찾기로 돌리지 않는다
+    const places = new Set([...parts].flatMap((p) => [p, p.replace(/(시|군|구|읍|면|동|리)$/, "")]));
+    const words = rest.split(" ").filter((w) => /[가-힣A-Za-z]{2}/.test(w) && !places.has(w) && (items || []).some((it) => (it.name || "").includes(w)));
+    if (words.length) {
+      cond.words = words; words.forEach((w) => add(`이름에 ${w}`));
+      rest = rest.split(" ").filter((w) => !words.includes(w)).join(" ");
+    }
     return { raw, cond, labels, rest };
   }
 
@@ -176,8 +217,9 @@
   function describe(c) {
     const ex = c.exclude || [], names = EXCLUDES.filter((e) => e[1].every((k) => ex.includes(k))).map((e) => e[2]);
     return [
-      c.src === "court" ? "법원경매" : c.src === "onbid" ? "공매" : "", c.sido, c.area, c.type === "주택" ? "주거용 전체" : c.type,
+      c.no && `번호 ${c.no}`, c.src === "court" ? "법원경매" : c.src === "onbid" ? "공매" : "", c.sido, c.area, c.type === "주택" ? "주거용 전체" : c.type,
       c.minPrice && c.maxPrice ? `최저가 ${won(c.minPrice)}~${won(c.maxPrice)}` : c.maxPrice ? `최저가 ${won(c.maxPrice)} 이하` : c.minPrice ? `최저가 ${won(c.minPrice)} 이상` : "",
+      (c.minArea || c.maxArea) && areaLabel(c), ...(c.words || []).map((w) => `이름에 ${w}`),
       c.minFail && `유찰 ${c.minFail}회 이상`, c.maxDays != null && `${c.maxDays}일 안에 마감`,
       c.maxRatio && `감정가의 ${Math.round(c.maxRatio * 100)}% 이하`, c.underMarket && "최근 실거래 중앙값보다 최저가가 낮음",
       c.noHigh && "위험 신호 있는 물건 제외",
@@ -187,7 +229,14 @@
 
   function matches(it, cond, now) {
     if (daysLeft(it.end, now) < 0) return false;
+    if (cond.none || (cond.no && !sameNo(it, cond.no))) return false;
     if (cond.src && (it.src || "onbid") !== cond.src) return false;
+    if (cond.words && !cond.words.every((w) => (it.name || "").includes(w))) return false;
+    if (cond.minArea || cond.maxArea) {
+      // 토지는 땅, 나머지는 건물 면적으로 본다. 면적을 모르는 물건은 뺀다
+      const size = it.type === "토지" ? it.land : it.bld;
+      if (!size || size < (cond.minArea || 0) || size > (cond.maxArea || Infinity)) return false;
+    }
     if (cond.sido && !inSido(it, cond.sido)) return false;
     if (cond.area) {
       const has = `${it.sigungu} ${it.dong}`.split(" ");
@@ -301,15 +350,22 @@
     }
     return stats?.drop?.[(it.org || "").split(" ")[0]] ?? null;
   }
+  // 직전 회차 최저가 (어림값). 그 값에 산 사람이 없었으므로 예상 낙찰가는 이보다 높게 잡지 않는다
+  function lastMin(it) {
+    if (!it.fail || !it.min || it.min >= it.appraisal) return null;
+    return Math.round((it.min / (it.min / it.appraisal) ** (1 / it.fail)) / 10000) * 10000;
+  }
+  const stuck = (it) => it.src === "court" && it.fail > 0 && it.min > 0 && it.min >= it.appraisal;
   function forecast(it, stats) {
     if (it.src !== "court" || !stats?.sido || !it.min || !it.appraisal) return null;
     const local = stats.sido[sidoOf(it)]?.[it.type], nation = stats.sido["전국"]?.[it.type];
     const row = local?.sold >= ENOUGH ? local : nation?.sold >= ENOUGH ? nation : null, drop = dropRate(it, stats);
     const next = drop === null ? null : { min: Math.round((it.min * (1 - drop)) / 1000) * 1000, drop, from: plusDays(it.end, 28), to: plusDays(it.end, 42) };
     if (!row) return { few: true, next };
-    const rate = row.price / row.appraisal, mean = Math.round((it.appraisal * rate) / 10000) * 10000;
-    const odd = [it.share && "지분 매각", it.flags.some((f) => f.level === "high" && f.code !== "share") && "높은 위험 신호", it.fail >= 4 && !it.rights && "여러 번 유찰된 이유 미확인", it.type === "토지" && "토지는 값 차이가 큰 종류", it.type === "기타" && "여러 종류가 섞인 분류"].filter(Boolean);
-    return { few: false, rate, mean, sold: row.sold, sellRate: row.sold / row.tried, area: row === local ? sidoOf(it) : "전국", early: it.min > mean, odd, next };
+    const rate = row.price / row.appraisal, avg = Math.round((it.appraisal * rate) / 10000) * 10000, last = lastMin(it);
+    const capped = last !== null && avg > last, mean = capped ? last : avg;
+    const odd = [stuck(it) && "유찰됐는데 최저가가 감정가 그대로임", it.share && "지분 매각", it.flags.some((f) => f.level === "high" && f.code !== "share") && "높은 위험 신호", it.fail >= 4 && !it.rights && "여러 번 유찰된 이유 미확인", it.type === "토지" && "토지는 값 차이가 큰 종류", it.type === "기타" && "여러 종류가 섞인 분류"].filter(Boolean);
+    return { few: false, rate, mean, avg, last, capped, sold: row.sold, sellRate: row.sold / row.tried, area: row === local ? sidoOf(it) : "전국", early: it.min > mean, odd, next };
   }
   // 내 상한까지 내려오려면 몇 번 더 유찰돼야 하는지
   function roundsTo(it, cap, stats) {
@@ -322,7 +378,7 @@
   }
 
   // ── 비서: 후보 고르기. 뺀 물건도 이유별로 세어 보고한다 ──
-  function shortlist(items, stats, now, limit = 3) {
+  function shortlist(items, stats, now, { limit = 3, budget = 0 } = {}) {
     const out = {}, skip = (why) => { out[why] = (out[why] || 0) + 1; }, kept = [];
     for (const it of items) {
       if (daysLeft(it.end, now) < 2) { skip("준비할 시간이 이틀도 안 남음"); continue; }
@@ -331,21 +387,28 @@
       if (high) { skip("높은 위험 신호"); continue; }
       // 아무도 사지 않은 데는 이유가 있다. 권리를 확인하기 전에는 싸다고 권하지 않는다
       if (it.src === "court" && !it.rights && it.fail >= 4) { skip("여러 번 유찰됐는데 이유를 아직 모름"); continue; }
+      if (stuck(it)) { skip("유찰 횟수와 최저가가 맞지 않아 확인이 필요함"); continue; }
       const why = [], fc = forecast(it, stats), g = gap(it), r = ratio(it);
       let score = 0;
       if (g > 0) { why.push(`최근 실거래 중앙값보다 ${won(g)} 낮습니다.`); score += (30 * g) / it.market.median; }
       if (fc && !fc.few && !fc.odd.length) {
         if (fc.early) { skip("평균 낙찰가보다 최저가가 아직 높음"); continue; }
-        why.push(`${fc.area} ${it.type} 평균 낙찰가율로 보면 약 ${won(fc.mean)}인데 최저가는 ${won(it.min)}입니다.`);
-        score += 20 * (1 - it.min / fc.mean);
+        if (budget && fc.mean > budget) { skip("최저가는 예산 안이지만 예상 낙찰가가 예산을 넘음"); continue; }
+        // 평균보다 싼 값에도 팔리지 않았다면 사람들이 피한 물건일 수 있어 점수를 절반만 준다
+        why.push(fc.capped ? `지난 회차 약 ${won(fc.last)}에 산 사람이 없어 그보다 낮게 팔릴 것으로 봅니다. 최저가는 ${won(it.min)}입니다.`
+          : `${fc.area} ${it.type} 평균 낙찰가율로 보면 약 ${won(fc.mean)}인데 최저가는 ${won(it.min)}입니다.`);
+        score += (fc.capped ? 10 : 20) * (1 - it.min / fc.mean);
       }
       if (r !== null && r < 1 && !why.length) { why.push(`감정가의 ${Math.round(r * 100)}%까지 내려왔습니다.`); score += 5 * (1 - r); }
       if (!it.flags.length) { why.push(it.src === "court" && !it.rights ? "목록에 위험 표시가 없습니다. 권리는 아직 확인 전입니다." : "찾은 위험 신호가 없습니다."); score += 4; }
       else score -= it.flags.length;
-      kept.push({ id: it.id, why, score });
+      kept.push({ id: it.id, why, score, spot: it.dong ? `${it.sido} ${it.sigungu} ${it.dong}` : it.id });
     }
     kept.sort((a, b) => b.score - a.score);
-    return { picks: kept.slice(0, limit), kept: kept.length, skipped: Object.entries(out).sort((a, b) => b[1] - a[1]) };
+    // 같은 동네의 비슷한 물건만 늘어놓지 않는다. 다른 동네가 모자라면 그때 채운다
+    const spot = new Set(), first = [], more = [];
+    for (const k of kept) (spot.has(k.spot) ? more : first).push(k), spot.add(k.spot);
+    return { picks: [...first, ...more].slice(0, limit), kept: kept.length, skipped: Object.entries(out).sort((a, b) => b[1] - a[1]) };
   }
 
   // ── 비서: 관심 물건 쫓아가기 ──

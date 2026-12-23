@@ -66,6 +66,10 @@ def daily(now: datetime) -> int:
         diff = cn.changes(before, items, now) if before else {}
         line.update({k: v if isinstance(v, int) else len(v) for k, v in diff.items()})
         _write(OUT / "changes.json", {"day": day, **diff})
+        if before and (OUT / "all.json").exists():
+            old = json.loads((OUT / "all.json").read_text(encoding="utf-8"))["items"]
+            with (OUT / "cases.jsonl").open("a", encoding="utf-8") as f:
+                f.writelines(json.dumps(c, ensure_ascii=False) + "\n" for c in cn.closed(old, items, now))
         _write(OUT / "history" / f"{day}.json", {i["id"]: [i["min"], i["end"], i["fail"]] for i in items})
         _write(OUT / "all.json", {"schema": 1, "mode": "live", "generatedAt": now.isoformat(timespec="minutes"),
                                   "source": "대한민국 법원 법원경매정보 (courtauction.go.kr)", "totalAtSource": stat["expected"], "items": items})

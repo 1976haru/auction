@@ -169,7 +169,10 @@
     const q = params.get("q") || "", p = Core.parseQuery(q, S.items), keep = new URLSearchParams();
     ["q", ...Object.keys(Core.FILTERS)].forEach((k) => { if (params.has(k)) keep.set(k, params.get(k)); });
     const cond = Core.applyFilters(p.cond, params);
-    return { q, cond, rest: p.rest, labels: Core.describe(cond), params: keep };
+    const labels = Core.describe(cond);
+    // 알아들은 말이 하나도 없으면 전체 물건을 결과처럼 보여 주지 않는다
+    if (p.rest && !labels.length) cond.none = true;
+    return { q, cond, rest: p.rest, labels, params: keep };
   }
   function query(params, patch = {}) {
     const n = new URLSearchParams(params);
@@ -276,7 +279,7 @@
         ${briefHtml(fav)}
         ${fav.length ? `<div class="row between head"><h2>관심 물건</h2>${fav.length > 1 ? `<a class="btn text" href="#/compare">나란히 비교</a>` : ""}</div>${listHtml(fav.slice(0, 5))}<p><button class="text" data-act="table" data-v="favs">관심 물건을 표로 복사</button></p>` : ""}
         <a class="report guide" href="#/guide"><b>경매가 처음이신가요?</b><span class="sub">물건 고르기부터 열쇠 받기까지 6단계로 알려 드립니다.</span></a>
-        ${!hasMarket() && S.items.length ? `<h2>비서가 고른 물건</h2><div class="report"><p class="sub">전국 물건에서 위험 표시와 통계 평균을 비교했습니다. 권리는 아직 확인하지 않았습니다.</p>${pickHtml(S.items)}</div>` : ""}
+        ${!hasMarket() && S.items.length ? `<h2>비서가 고른 물건</h2><div class="report">${wishHtml()}</div>` : ""}
         ${deals.length ? `<h2>시세보다 싼 물건</h2><p class="sub">떠안을 보증금까지 더해 비교했고, 높은 위험 신호가 있는 물건은 뺐습니다.</p>${listHtml(deals)}` : ""}
         <div class="row between head"><h2>입찰이 가까운 물건</h2><a class="btn text" href="#/calendar">입찰 달력</a></div>${soon.length ? listHtml(soon) : `<p class="empty">입찰 중이거나 예정인 물건이 없습니다.</p>`}
         ${news.length ? "" : ms.length ? `<h2>맡긴 일</h2><div class="report"><p>맡긴 조건 ${ms.length}개를 확인했습니다. 새로 나온 물건이나 가격 인하는 없습니다.</p><a href="#/missions">맡긴 일 보기</a></div>`
@@ -292,13 +295,15 @@
       const c = criteria(f.params);
       const hits = S.items.filter((i) => Core.matches(i, c.cond, now())).sort(Core.SORTS[f.sort].fn);
       return `<h1>물건 찾기</h1>${askHtml(c.q, "찾기")}${srcSwitch("find", c)}${filterHtml(c)}
-        ${c.q ? `<div class="understood">${c.labels.length ? `이렇게 찾았습니다. ${c.labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("")}` : "조건으로 바꿀 수 있는 말을 찾지 못해 전체 물건을 보여 드립니다."}
-          ${c.rest ? `<div class="sub">반영하지 못한 말: ${esc(c.rest)}</div>` : ""}</div>` : ""}
+        ${c.q ? `<div class="understood">${c.labels.length ? `이렇게 찾았습니다. ${c.labels.map((l) => `<span class="tag">${esc(l)}</span>`).join("")}` : c.rest ? "알아들은 조건이 없어 물건을 보여 드리지 않았습니다." : "조건이 없어 전체 물건을 보여 드립니다."}
+          ${c.rest ? `<div class="sub">반영하지 못한 말: ${esc(c.rest)}${/역(\s|$)/.test(c.rest) ? ". 역 이름으로는 아직 찾지 못합니다. 동 이름이나 지도로 찾아 주세요." : ""}</div>` : ""}
+          ${c.cond.minArea || c.cond.maxArea ? `<div class="sub">토지는 땅 면적, 나머지는 건물 면적으로 찾았습니다. 면적이 적혀 있지 않은 물건은 빠집니다.</div>` : ""}
+          ${c.cond.no && !hits.length ? `<div class="sub">이 앱에는 앞으로 2주 안에 입찰하는 법원 물건만 있습니다. 기일이 더 멀거나 끝난 사건은 법원경매정보에서 확인하세요.</div>` : ""}</div>` : ""}
         ${viewSwitch("find", f.params)}
         <div class="row between"><p class="sub num count">물건 ${hits.length.toLocaleString()}건</p>
           <select class="plain" data-sort aria-label="정렬">${Object.entries(Core.SORTS).map(([k, s]) => `<option value="${k}" ${k === f.sort ? "selected" : ""}>${s.label}</option>`).join("")}</select></div>
         <div class="row tools">${c.labels.length ? `<button data-act="mission-add">이 조건 맡기기</button><a class="btn text" href="#/find?q=">조건 지우기</a>` : ""}${hits.length ? `<button class="text" data-act="table" data-v="find">표로 복사</button>` : ""}</div>
-        ${hits.length ? listHtml(hits.slice(0, f.shown)) : c.cond.src === "court" && !hasCourt() ? noCourt() : c.cond.src === "onbid" && !hasOnbid() ? `<div class="panel"><h3>공매 자료는 연결 준비 중입니다</h3><p>지금은 법원경매 물건만 볼 수 있습니다.</p><div class="row"><a class="btn" href="#/find?src=court">법원경매 보기</a><a class="btn" href="https://www.onbid.co.kr" target="_blank" rel="noopener noreferrer">온비드 열기</a></div></div>` : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
+        ${hits.length ? listHtml(hits.slice(0, f.shown)) : c.cond.none ? `<div class="panel"><p>지역, 종류, 가격, 면적, 사건번호, 건물 이름으로 찾을 수 있습니다.</p><a class="btn" href="#/find?q=">전체 물건 보기</a></div>` : c.cond.src === "court" && !hasCourt() ? noCourt() : c.cond.src === "onbid" && !hasOnbid() ? `<div class="panel"><h3>공매 자료는 연결 준비 중입니다</h3><p>지금은 법원경매 물건만 볼 수 있습니다.</p><div class="row"><a class="btn" href="#/find?src=court">법원경매 보기</a><a class="btn" href="https://www.onbid.co.kr" target="_blank" rel="noopener noreferrer">온비드 열기</a></div></div>` : `<div class="panel"><p>조건에 맞는 물건이 지금은 없습니다. 조건을 맡겨 두면 나올 때 알려 드립니다.</p></div>`}
         ${hits.length > f.shown ? `<p><button class="wide" data-act="more">더 보기 (${(hits.length - f.shown).toLocaleString()}건 남음)</button></p>` : ""}`;
     },
 
@@ -484,7 +489,7 @@
     return `<section class="report ${m.unread ? "has-news" : ""}"><h3>${esc(m.labels.join(", "))}</h3>
       <p class="sub num">지금 맞는 물건 ${m.count ?? 0}건</p>
       ${ev.slice(0, 6).map((e) => { const it = S.byId.get(e.id); return `<a class="event num" href="#/item/${encodeURIComponent(e.id)}"><b>${e.kind === "new" ? "새 물건" : "가격 인하"}</b> ${esc(it.name)}, ${e.kind === "drop" ? `${Core.won(e.from)}에서 ${Core.won(e.to)}` : Core.won(it.min)}</a>`; }).join("")}
-      ${pickHtml(S.items.filter((i) => Core.matches(i, m.cond, now())))}
+      ${pickHtml(S.items.filter((i) => Core.matches(i, m.cond, now())), m.cond.maxPrice)}
       <div class="row"><a class="btn text" href="#/find?${esc(missionQuery(m))}">물건 모두 보기</a><button class="text" data-act="mission-del" data-v="${esc(m.id)}">그만 맡기기</button></div></section>`;
   }
   function fmtDt(s) { return s ? s.replace("T", " ").replace(/-/g, ".") : "미기재"; }
@@ -672,9 +677,19 @@
       ${news.length ? `<p><button class="text" data-act="news-clear">확인했습니다</button></p>` : ""}
       ${fav.length ? `<h3>물건마다 지금 할 일</h3><ul class="todo">${fav.slice(0, 4).map((i) => `<li>${link(i.id, i.name)}: ${esc(stepOf(i).text)}</li>`).join("")}</ul>` : ""}</section>`;
   }
-  function pickHtml(items) {
+  // 추천 전에 지역, 종류, 예산을 묻는다. 고른 값은 이 기기에만 남는다
+  function wishHtml() {
+    const w = store.get("wish", {}), sel = (name, label, list) => `<select class="chip ${w[name] ? "on" : ""}" data-wish="${name}" aria-label="${label}"><option value="">${label}</option>${list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(w[name] || "") ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+    const cond = { exclude: [], sido: w.sido, type: w.type, maxPrice: +w.max || undefined }, set = w.sido || w.type || w.max;
+    const hits = S.items.filter((i) => Core.matches(i, cond, now()));
+    return `<p>${set ? "고른 조건 안에서만 추천합니다." : "원하는 지역과 예산을 고르면 그 안에서만 추천합니다. 지금은 전국에서 골랐습니다."}</p>
+      <div class="chips wish" role="group" aria-label="추천 조건">${sel("sido", "지역", Core.SIDO_KEYS.map((v) => [v, v]))}${sel("type", "종류", [["주택", "주거용 전체"], ...types().map((v) => [v, v])])}${sel("max", "예산", [0.5, 1, 2, 3, 5, 10].map((e) => [e * 1e8, `${Core.won(e * 1e8)} 이하`]))}</div>
+      ${hits.length ? pickHtml(hits, +w.max || 0) : `<p class="empty">이 조건에 맞는 물건이 없습니다.</p>`}
+      <p class="note">위험 표시와 통계 평균만 비교했습니다. 권리는 아직 확인하지 않았습니다.</p>`;
+  }
+  function pickHtml(items, budget = 0) {
     if (!items.length) return "";
-    const r = Core.shortlist(items, S.stats, now()), n = r.skipped.reduce((s, [, c]) => s + c, 0);
+    const r = Core.shortlist(items, S.stats, now(), { budget }), n = r.skipped.reduce((s, [, c]) => s + c, 0);
     return `<h4>먼저 볼 후보</h4>${r.picks.length ? `<ol class="picks num">${r.picks.map((p) => { const it = S.byId.get(p.id); return `<li><a href="#/item/${encodeURIComponent(p.id)}">${esc(it.name)}</a><span class="sub">${Core.won(it.min)}, ${due(it)}</span>${p.why.map((w) => `<p>${esc(w)}</p>`).join("")}</li>`; }).join("")}</ol>` : `<p>지금은 권할 만한 물건이 없습니다.</p>`}
       ${n ? `<details><summary>후보에서 뺀 ${n.toLocaleString()}건과 이유</summary><ul class="todo num">${r.skipped.map(([w, c]) => `<li>${esc(w)}: ${c.toLocaleString()}건</li>`).join("")}</ul></details>` : ""}`;
   }
@@ -688,8 +703,9 @@
     const f = Core.forecast(it, S.stats), p = S.stats?.period, cap = caps()[it.id];
     if (!f) return "";
     const pct = (v) => `${(v * 100).toFixed(1)}%`;
-    return `<h2 id="s-fore" tabindex="-1">예상 낙찰가</h2><div class="panel">${f.few ? `<p><b>사례 부족</b></p><p>비슷한 물건의 매각 사례가 적어 예상하지 않습니다.</p>` : `<p class="sub">통계 평균으로 계산한 값</p><p class="big num">약 ${Core.won(f.mean)}</p>
+    return `<h2 id="s-fore" tabindex="-1">예상 낙찰가</h2><div class="panel">${f.few ? `<p><b>사례 부족</b></p><p>비슷한 물건의 매각 사례가 적어 예상하지 않습니다.</p>` : `<p class="sub">${f.capped ? "지난 회차 최저가를 넘지 않게 낮춘 값" : "통계 평균으로 계산한 값"}</p><p class="big num">약 ${Core.won(f.mean)}</p>
         ${f.odd.length ? `<p class="short">이 물건에는 맞지 않을 수 있습니다: ${esc(f.odd.join(", "))}</p>` : f.early ? `<p>최저가가 평균 낙찰가보다 높습니다. 이번에는 유찰될 수 있습니다.</p>` : ""}
+        ${f.capped ? `<p>통계 평균으로는 약 ${Core.won(f.avg)}이지만, 지난 회차 최저가 약 ${Core.won(f.last)}에 산 사람이 없어 그 값으로 낮췄습니다.</p>` : ""}
         <dl class="facts num"><dt>${esc(f.area)} ${esc(it.type)} 평균 낙찰가율</dt><dd>${pct(f.rate)}</dd><dt>근거가 된 매각</dt><dd>${f.sold.toLocaleString()}건</dd><dt>한 번 입찰에 팔리는 비율</dt><dd>${pct(f.sellRate)}</dd></dl>`}
       ${f.next ? `<h3>이번에 유찰되면</h3><dl class="facts num"><dt>다음 최저가 (예상)</dt><dd>${Core.won(f.next.min)}</dd><dt>다음 기일 (대략)</dt><dd>${md(f.next.from)}~${md(f.next.to)}</dd></dl>` : ""}
       ${cap ? `<p>내 상한은 ${Core.won(cap)}입니다. ${it.min <= cap ? "최저가가 상한 안에 있습니다." : ""}</p>${capText(it, cap)}` : ""}
@@ -866,6 +882,11 @@
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.matches("[data-sort]")) { S.find.sort = t.value; S.find.shown = PAGE; render(); view.querySelector("[data-sort]")?.focus(); }
+    if (t.matches("[data-wish]")) {
+      const k = t.dataset.wish;
+      store.set("wish", { ...store.get("wish", {}), [k]: t.value });
+      render(); view.querySelector(`[data-wish="${k}"]`)?.focus();
+    }
     if (t.matches("[data-filter]")) {
       const h = parseHash(), base = h.name === "find" ? S.find.params : h.params, patch = { [t.name]: t.value };
       if (t.name === "sido") patch.area = "";

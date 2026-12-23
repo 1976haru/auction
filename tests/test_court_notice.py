@@ -160,3 +160,21 @@ def test_village_name_kept():
     assert cn.to_record([{**base, "hjguRd": "신촌리"}], now)["name"] == "반남면 신촌리 723-1"
     assert cn.to_record([{**base, "printSt": "전라남도 나주시 반남면 신촌리 723-1"}], now)["name"] == "반남면 신촌리 723-1"
     assert cn.to_record([base], now)["name"] == "반남면 723-1"
+
+
+def test_failed_item_without_price_is_not_filled_with_appraisal():
+    now = datetime(2026, 12, 20, tzinfo=cn.KST)
+    blank = {"notifyMinmaePrice1": "", "minmaePrice": ""}
+    assert cn.to_record([row(**blank)], now)["min"] == 0
+    assert cn.to_record([row(**blank, yuchalCnt="0")], now)["min"] == 194000000
+
+
+def test_closed_cases_keep_last_state():
+    now = datetime(2026, 12, 24, 4, tzinfo=cn.KST)
+    old = {"type": "아파트", "appraisal": 10, "min": 10, "fail": 0, "flags": [{"code": "share"}], "name": "가"}
+    before = [{**old, "id": "a", "end": "2026-12-23T10:00"}, {**old, "id": "b", "end": "2026-12-30T10:00"},
+              {**old, "id": "c", "end": "2026-12-23T10:00"}, {**old, "id": "d", "end": "2026-12-30T10:00"}]
+    new = [{**before[2], "min": 8, "fail": 1, "end": "2027-01-05T10:00"}, before[3]]
+    got = cn.closed(before, new, now)
+    assert [(c["id"], c["why"]) for c in got] == [("a", "ended"), ("b", "gone"), ("c", "changed")]
+    assert got[2]["to"] == [8, "2027-01-05T10:00", 1] and got[0]["flags"] == ["share"] and "name" not in got[0]

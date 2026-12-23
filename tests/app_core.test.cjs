@@ -276,7 +276,7 @@ test("내 상한까지 남은 유찰 횟수", () => {
 test("후보 고르기는 뺀 이유를 함께 센다", () => {
   const high = [{ code: "lien", level: "high", title: "유치권" }];
   const r = C.shortlist([lot({ id: "a" }), lot({ id: "b", min: 5e8, fail: 2 }), lot({ id: "c", flags: high }), lot({ id: "d", share: true }), lot({ id: "e", min: 1e9, fail: 0 }), lot({ id: "f", end: "2026-12-24T10:00" })], STATS, NOW2);
-  assert.deepEqual(r.picks.map((p) => p.id), ["b", "a"]);
+  assert.deepEqual(r.picks.map((p) => p.id), ["a", "b"]); // b 는 평균보다 싼 값에도 유찰돼 뒤로 간다
   assert.equal(r.skipped.reduce((s, [, n]) => s + n, 0) + r.kept, 6);
   assert.ok(r.picks.every((p) => p.why.length));
 });
@@ -301,4 +301,57 @@ test("다음 할 일은 하나", () => {
 test("유찰 N회 이상을 남김없이 읽는다", () => {
   const p = C.parseQuery("아파트 유찰 1회 이상", []);
   assert.deepEqual([p.cond.minFail, p.rest], [1, ""]);
+});
+
+test("사건번호, 면적, 이름으로 찾기", () => {
+  const all = [
+    lot({ id: "a", mgmtNo: "2024타경118123", name: "대치동 316 은마아파트 1동", bld: 84.43 }),
+    lot({ id: "b", mgmtNo: "2024타경118123 (2)", name: "반남면 신촌리 723", type: "토지", land: 400, bld: 0 }),
+    lot({ id: "c", mgmtNo: "2025타경8123", name: "매탄동 1", bld: 59.9 }),
+    lot({ id: "d", src: "onbid", mgmtNo: "2025-01234-001", name: "매탄동 2", bld: 0 })];
+  const ids = (q) => { const p = C.parseQuery(q, all); return all.filter((i) => C.matches(i, p.cond, NOW2)).map((i) => i.id).join(""); };
+  assert.equal(ids("2024타경118123"), "ab");
+  assert.equal(ids("2024 타경 118123 (2) 찾아줘"), "b");
+  assert.equal(ids("2024타경118123 (1)"), "a");
+  assert.equal(ids("2024-118123"), "ab");
+  assert.equal(ids("8123"), "c");
+  assert.equal(ids("2025-01234-001"), "d");
+  assert.equal(ids("2024타경999"), "");
+  assert.equal(ids("전용 59 이상"), "abc");
+  assert.equal(ids("전용 84"), "a");
+  assert.equal(ids("20평 이하"), "c");
+  assert.equal(ids("59~85㎡"), "ac");
+  assert.equal(ids("토지 100평 이상"), "b");
+  assert.equal(ids("은마아파트"), "a");
+  assert.equal(ids("신촌리"), "b");
+  const p = C.parseQuery("아파트 30평대 5억 이하 유찰 2회 이상", all);
+  assert.deepEqual([p.cond.type, p.cond.maxPrice, p.cond.minFail, p.rest], ["아파트", 5e8, 2, ""]);
+  assert.deepEqual([C.parseQuery("강남역", all).rest, C.parseQuery("강남역", all).labels], ["강남역", []]);
+  assert.deepEqual(C.describe(C.parseQuery("전용 59 이상 신촌리", all).cond), ["면적 59㎡(18평) 이상", "이름에 신촌리"]);
+});
+
+test("예상 낙찰가는 산 사람이 없던 지난 회차 값을 넘지 않는다", () => {
+  const f = C.forecast(lot({ min: 49e7, fail: 2 }), STATS);
+  assert.deepEqual([f.capped, f.last, f.mean, f.avg], [true, 7e8, 7e8, 9e8]);
+  assert.equal(C.forecast(lot({ min: 1e9, fail: 0 }), STATS).last, null);
+  const odd = lot({ min: 1e9, fail: 2 });
+  assert.match(C.forecast(odd, STATS).odd[0], /감정가 그대로/);
+  assert.equal(C.shortlist([odd], STATS, NOW2).picks.length, 0);
+});
+
+test("예산을 넘는 예상가는 추천하지 않는다", () => {
+  assert.equal(C.shortlist([lot()], STATS, NOW2, { budget: 8e8 }).picks.length, 0);
+  assert.equal(C.shortlist([lot()], STATS, NOW2, { budget: 9e8 }).picks.length, 1);
+});
+
+test("땅을 찾는 말과 시 이름이 같은 이름의 면과 동으로 읽히지 않는다", () => {
+  const all = [lot({ id: "a", type: "토지", sigungu: "구례군", dong: "토지면" }), lot({ id: "b", type: "토지", sigungu: "성남시", dong: "신흥동" }), lot({ id: "c", sigungu: "중원구", dong: "성남동" })];
+  assert.deepEqual([C.parseQuery("토지", all).cond.area, C.parseQuery("토지면", all).cond.area], [undefined, "토지면"]);
+  assert.deepEqual([C.parseQuery("성남 토지", all).cond.area, C.parseQuery("성남동", all).cond.area], ["성남시", "성남동"]);
+  assert.equal(C.parseQuery("이번 주 마감 위험 낮은 물건", all).rest, "");
+});
+
+test("후보는 서로 다른 동네에서 먼저 고른다", () => {
+  const r = C.shortlist([lot({ id: "a", dong: "가동" }), lot({ id: "b", dong: "가동" }), lot({ id: "c", dong: "나동", min: 71e7 })], STATS, NOW2, { limit: 2 });
+  assert.deepEqual(r.picks.map((p) => p.id), ["a", "c"]);
 });

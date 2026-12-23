@@ -247,6 +247,20 @@ def changes(before: dict[str, list], items: list[dict], now: datetime) -> dict:
     return out
 
 
+def closed(before: list[dict], items: list[dict], now: datetime) -> list[dict]:
+    """목록에서 빠졌거나 값과 기일이 바뀐 물건의 직전 모습. 나중에 유찰과 취하 사례로 쓴다.
+    낙찰 여부는 목록에 없으므로 추측하지 않고, 기일이 지나 빠졌다는 사실만 남긴다."""
+    today, live, out = now.strftime("%Y-%m-%dT%H:%M"), {i["id"]: i for i in items}, []
+    keep = ("id", "type", "sido", "sigungu", "dong", "org", "appraisal", "min", "fail", "end", "bld", "land", "share")
+    for old in before:
+        new = live.get(old["id"])
+        why = ("ended" if old["end"] < today else "gone") if new is None else "changed" if (old["min"], old["end"], old["fail"]) != (new["min"], new["end"], new["fail"]) else ""
+        if why:
+            rec = {"day": today[:10], "why": why, **{k: old.get(k) for k in keep}, "flags": [f["code"] for f in old["flags"]]}
+            out.append(rec if new is None else {**rec, "to": [new["min"], new["end"], new["fail"]]})
+    return out
+
+
 def _past(row: dict, now: datetime) -> bool:
     """받는 시각에 이미 입찰이 끝난 물건. 빠진 건수를 설명하려고 따로 센다."""
     return _s(row, "maeGiil") + (_s(row, "maeHh1").zfill(4) if _s(row, "maeHh1") else "1000") < now.strftime("%Y%m%d%H%M")
@@ -295,8 +309,9 @@ def to_record(rows: list[dict], now: datetime) -> dict | None:
     name = " ".join(x for x in (dong, ri, _s(row, "daepyoLotno"), _s(row, "buldNm"), _s(row, "buldList")) if x)
     kind = _type(usage, name)
     appraisal = _won(row.get("gamevalAmt"))
-    price = _won(row.get("notifyMinmaePrice1")) or _won(row.get("minmaePrice")) or appraisal
     fail = int(_won(row.get("yuchalCnt")))
+    # 유찰된 물건에 최저가가 비어 있으면 감정가로 채우지 않는다. 0 은 앱에서 '비공개'로 보인다
+    price = _won(row.get("notifyMinmaePrice1")) or _won(row.get("minmaePrice")) or (0 if fail else appraisal)
 
     flags: dict[str, dict] = {}
     for r in rows:
