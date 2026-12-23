@@ -76,3 +76,29 @@ def test_stops_when_refused(session):
     ("연립주택,다세대,빌라", "", "빌라"), ("대지", "", "토지"), ("아파트", "", "아파트")])
 def test_type(usage, name, expected):
     assert cn.to_record([row(dspslUsgNm=usage, buldNm=name)], NOW)["type"] == expected
+
+
+def _rec(**kw):
+    return {"name": "역삼동 1", "usage": "아파트", "sido": "서울특별시", "sigungu": "강남구", "appraisal": 100_000_000,
+            "min": 80_000_000, "unknowns": [], **kw}
+
+
+def test_tidy_drops_movables_and_phone():
+    assert cn.tidy(_rec(name="신시도길 66 동력선 총톤수 : 7.93톤")) is None
+    assert cn.tidy(_rec(usage="자동차,중기")) is None
+    assert cn.tidy(_rec(name="남부면 지선 어업의시기 : 1월")) is None
+    assert cn.tidy(_rec(name="역삼동 1 2층 공유자 홍길동 지분 2분의 1 전부"))["name"] == "역삼동 1 2층"
+    assert cn.tidy(_rec(name="역삼동 1 보관소(02-000-0000)"))["name"] == "역삼동 1 보관소"
+    assert cn.tidy(_rec(name="역삼동 100-12 101동 1001호"))["name"] == "역삼동 100-12 101동 1001호"
+
+
+def test_tidy_sido_names():
+    assert cn.tidy(_rec(sido="전라북도"))["sido"] == "전북특별자치도"
+    assert cn.tidy(_rec(sido="전남광주통합특별시", sigungu="광산구"))["sido"] == "광주광역시"
+    assert cn.tidy(_rec(sido="전남광주통합특별시", sigungu="여수시"))["sido"] == "전라남도"
+
+
+def test_tidy_notes_price_above_appraisal_once():
+    assert cn.tidy(_rec(min=100_001_000))["unknowns"] == []
+    odd = cn.tidy(_rec(min=110_000_000))
+    assert len(odd["unknowns"]) == 1 and cn.tidy(odd) == odd

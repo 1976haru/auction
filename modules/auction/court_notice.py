@@ -132,7 +132,8 @@ def collect(courts: dict[str, str], *, now: datetime | None = None, session=None
     def result() -> tuple[list[dict], dict]:
         items = [rec for g in groups.values() if (rec := to_record(g, now))]
         items.sort(key=lambda r: (r["end"], r["id"]))
-        return items, {"requests": calls, "rows": seen, "groups": len(groups), "expected": expected}
+        return items, {"requests": calls, "rows": seen, "groups": len(groups), "expected": expected,
+                       "past": sum(_past(g[0], now) for g in groups.values())}
 
     for code, name in courts.items():
         page, total = 1, 1
@@ -157,6 +158,11 @@ def collect(courts: dict[str, str], *, now: datetime | None = None, session=None
                 break
             page += 1
     return result()
+
+
+def _past(row: dict, now: datetime) -> bool:
+    """받는 시각에 이미 입찰이 끝난 물건. 빠진 건수를 설명하려고 따로 센다."""
+    return _s(row, "maeGiil") + (_s(row, "maeHh1").zfill(4) if _s(row, "maeHh1") else "1000") < now.strftime("%Y%m%d%H%M")
 
 
 def _won(v) -> int:
@@ -231,7 +237,33 @@ def to_record(rows: list[dict], now: datetime) -> dict | None:
     }
     if pos := to_wgs84(_won(row.get("xCordi")), _won(row.get("yCordi"))):
         rec["lat"], rec["lng"] = pos
-    return rec
+    return tidy(rec)
+
+
+# 목록에 옛 이름과 줄임말이 섞여 온다. 찾기 버튼과 같은 이름으로 맞춘다
+_SIDO = {"서울": "서울특별시", "부산": "부산광역시", "대구": "대구광역시", "인천": "인천광역시", "광주": "광주광역시",
+         "대전": "대전광역시", "울산": "울산광역시", "세종": "세종특별자치시", "경기": "경기도", "강원": "강원특별자치도",
+         "강원도": "강원특별자치도", "충북": "충청북도", "충남": "충청남도", "전북": "전북특별자치도", "전라북도": "전북특별자치도",
+         "전남": "전라남도", "경북": "경상북도", "경남": "경상남도", "제주": "제주특별자치도", "제주도": "제주특별자치도"}
+_MOVABLE = re.compile(r"동력선|총톤수|차대일련번호|어선번호|선적항|어업의 *(?:종류|시기|방법)|어 업 의|양식업|양식어업|면허 *(?:번호|년월일)|광업권|광업지적")
+# 목록 글 끝에 사람 이름이 붙는 자리. 이름과 그 뒤를 버린다
+_PERSON = re.compile(r"[(,]? *(?:공유자|채무자|소유자|집행관|매각 *지분).*$")
+_PHONE = re.compile(r"\(?0\d{1,2}[-. )]*\d{3,4}[-. ]\d{4}\)?")
+
+
+def tidy(rec: dict) -> dict | None:
+    """부동산이 아닌 물건은 버리고, 지역 이름을 맞추고, 전화번호와 사람 이름을 지운다. 여러 번 해도 결과가 같다."""
+    if _MOVABLE.search(rec["name"]) or re.search(r"자동차|중기|선박", rec["usage"]):
+        return None
+    sido = rec["sido"]
+    if sido == "전남광주통합특별시":  # 찾기에서는 광주와 전남을 나눠 보여 준다
+        sido = "광주광역시" if rec["sigungu"] in ("동구", "서구", "남구", "북구", "광산구") else "전라남도"
+    out = {**rec, "sido": _SIDO.get(sido, sido), "name": _PERSON.sub("", _PHONE.sub("", rec["name"])).strip()}
+    # 천원 단위 올림 정도의 차이는 정상이다
+    note = "최저가가 감정가보다 높은 이유 (법원 공고 원문에서 확인)"
+    if rec["appraisal"] and rec["min"] > rec["appraisal"] * 1.001 and note not in rec["unknowns"]:
+        out["unknowns"] = [*rec["unknowns"], note]
+    return out
 
 
 def to_wgs84(x: float, y: float) -> tuple[float, float] | None:

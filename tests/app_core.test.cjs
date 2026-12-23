@@ -244,3 +244,9 @@ test("위험 순위는 확인된 물건만", () => {
   const r = C.rankRisk([bad, raw, ok], NOW2);
   assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1, 2, null]);
 });
+
+test("통합특별시 주소는 광주와 전남으로 나뉜다", () => {
+  const at = (sigungu) => ({ sido: "전남광주통합특별시", sigungu });
+  assert.ok(C.inSido(at("북구"), "광주") && !C.inSido(at("북구"), "전남"));
+  assert.ok(C.inSido(at("여수시"), "전남") && !C.inSido(at("여수시"), "광주"));
+});

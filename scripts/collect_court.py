@@ -5,6 +5,7 @@ scripts/collect_court.py
 사용
     python scripts/collect_court.py            # 서울 5개 법원
     python scripts/collect_court.py --others   # 나머지 55개 법원 (한 시간 안팎)
+    python scripts/collect_court.py --merge    # 받아 둔 두 파일을 정리해 all.json 으로 합침 (접속 없음)
 
 - 하루에 한 번만 실행된다. 실패한 날도 다시 시도하지 않는다.
 - 결과 파일은 git 에 올라가지 않고, 앱에 자동으로 들어가지도 않는다.
@@ -25,7 +26,20 @@ from modules.auction import court_notice as cn  # noqa: E402
 OUT = ROOT / "data" / "court"
 
 
+def merge() -> int:
+    parts = [json.loads((OUT / f"{n}.json").read_text(encoding="utf-8")) for n in ("seoul", "others")]
+    raw = {i["id"]: i for p in parts for i in p["items"]}
+    items = sorted((t for i in raw.values() if (t := cn.tidy(i))), key=lambda r: (r["end"], r["id"]))
+    payload = {**parts[0], "generatedAt": min(p["generatedAt"] for p in parts),
+               "totalAtSource": sum(p["totalAtSource"] for p in parts), "items": items}
+    (OUT / "all.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"[완료] {len(raw)}건을 정리해 {len(items)}건")
+    return 0
+
+
 def main() -> int:
+    if "--merge" in sys.argv[1:]:
+        return merge()
     now = datetime.now(cn.KST)
     OUT.mkdir(parents=True, exist_ok=True)
     others = "--others" in sys.argv[1:]

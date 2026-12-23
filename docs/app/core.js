@@ -52,7 +52,7 @@
     경북: "경상북", 경남: "경상남", 제주: "제주",
   };
   const SIDO_ALIASES = {
-    전남: ["전라남", "전남"], 전북: ["전라북", "전북"], 광주: ["광주광역", "전남광주"],
+    전남: ["전라남", "전남"], 전북: ["전라북", "전북"], 광주: ["광주"],
   };
   const TYPES = [
     ["아파트", "아파트"], ["오피스텔", "오피스텔"], ["빌라", "빌라"], ["다세대", "빌라"], ["연립", "빌라"],
@@ -150,8 +150,13 @@
     return { raw, cond, labels, rest };
   }
 
+  // 통합특별시로 적힌 주소도 광주와 전남으로 나눠 찾는다
+  function sidoOf(it) {
+    if (!it.sido.startsWith("전남광주")) return it.sido;
+    return /^(동구|서구|남구|북구|광산구)/.test(it.sigungu || "") ? "광주광역시" : "전라남도";
+  }
   function inSido(it, key) {
-    return (SIDO_ALIASES[key] || [SIDO[key]]).some((n) => n && it.sido.startsWith(n));
+    return (SIDO_ALIASES[key] || [SIDO[key]]).some((n) => n && sidoOf(it).startsWith(n));
   }
 
   // ── 선택 버튼: 주소의 값이 문장에서 읽은 조건보다 우선한다. 빈 값은 '전체'로 되돌린다는 뜻 ──
@@ -415,7 +420,7 @@
   const CROWDED = /^경기\S* (의정부|구리|남양주|하남|고양|수원|성남|안양|부천|광명|과천|의왕|군포|시흥)|^인천/;
   function smallRule(it, date) {
     if (!it.sido) return null;
-    const rule = SMALL.find((r) => !date || date >= r[0]), at = `${it.sido} ${it.sigungu || ""}`;
+    const rule = SMALL.find((r) => !date || date >= r[0]), at = `${sidoOf(it)} ${it.sigungu || ""}`;
     if (!rule) return null;
     const county = /(^|\s)\S+군(\s|$)/.test(it.sigungu || "");
     const tier = /^서울/.test(at) ? 0 : (CROWDED.test(at) && !county) || rule[2]?.test(at) ? 1 : rule[3].test(at) || (/^(부산|대구|광주|대전|울산)/.test(at) && !county) ? 2 : 3;
