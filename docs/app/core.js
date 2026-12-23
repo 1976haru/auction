@@ -290,6 +290,101 @@
     return drops.map((d) => ({ drop: d, cells: extras.map((x) => ({ extra: x, max: bidCeiling({ ...p, sale: p.sale * (1 - d / 100), etc: (+p.etc || 0) + x }).max })) }));
   }
 
+  // ── 예상 낙찰가와 다음 기일 (법원경매) ──
+  // 법원이 공개한 지난 1년 매각통계의 평균 비율만 쓴다. 매각이 적으면 전국 평균으로 바꾸고, 그것도 적으면 답하지 않는다
+  const ENOUGH = 30;
+  const plusDays = (iso, n) => new Date(Date.parse(iso.slice(0, 10) + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  function dropRate(it, stats) {
+    if (it.fail && it.min < it.appraisal) {
+      const r = 1 - (it.min / it.appraisal) ** (1 / it.fail);
+      if (r > 0.05 && r < 0.4) return Math.round(r * 100) / 100;
+    }
+    return stats?.drop?.[(it.org || "").split(" ")[0]] ?? null;
+  }
+  function forecast(it, stats) {
+    if (it.src !== "court" || !stats?.sido || !it.min || !it.appraisal) return null;
+    const local = stats.sido[sidoOf(it)]?.[it.type], nation = stats.sido["전국"]?.[it.type];
+    const row = local?.sold >= ENOUGH ? local : nation?.sold >= ENOUGH ? nation : null, drop = dropRate(it, stats);
+    const next = drop === null ? null : { min: Math.round((it.min * (1 - drop)) / 1000) * 1000, drop, from: plusDays(it.end, 28), to: plusDays(it.end, 42) };
+    if (!row) return { few: true, next };
+    const rate = row.price / row.appraisal, mean = Math.round((it.appraisal * rate) / 10000) * 10000;
+    const odd = [it.share && "지분 매각", it.flags.some((f) => f.level === "high" && f.code !== "share") && "높은 위험 신호", it.fail >= 4 && !it.rights && "여러 번 유찰된 이유 미확인", it.type === "토지" && "토지는 값 차이가 큰 종류", it.type === "기타" && "여러 종류가 섞인 분류"].filter(Boolean);
+    return { few: false, rate, mean, sold: row.sold, sellRate: row.sold / row.tried, area: row === local ? sidoOf(it) : "전국", early: it.min > mean, odd, next };
+  }
+  // 내 상한까지 내려오려면 몇 번 더 유찰돼야 하는지
+  function roundsTo(it, cap, stats) {
+    if (it.min <= cap) return 0;
+    const drop = dropRate(it, stats);
+    if (!drop || !(cap > 0)) return null;
+    let n = 0, price = it.min;
+    while (price > cap && n < 10) { price *= 1 - drop; n++; }
+    return price > cap ? null : n;
+  }
+
+  // ── 비서: 후보 고르기. 뺀 물건도 이유별로 세어 보고한다 ──
+  function shortlist(items, stats, now, limit = 3) {
+    const out = {}, skip = (why) => { out[why] = (out[why] || 0) + 1; }, kept = [];
+    for (const it of items) {
+      if (daysLeft(it.end, now) < 2) { skip("준비할 시간이 이틀도 안 남음"); continue; }
+      if (it.share) { skip("지분만 파는 물건"); continue; }
+      const high = it.flags.find((f) => f.level === "high");
+      if (high) { skip("높은 위험 신호"); continue; }
+      // 아무도 사지 않은 데는 이유가 있다. 권리를 확인하기 전에는 싸다고 권하지 않는다
+      if (it.src === "court" && !it.rights && it.fail >= 4) { skip("여러 번 유찰됐는데 이유를 아직 모름"); continue; }
+      const why = [], fc = forecast(it, stats), g = gap(it), r = ratio(it);
+      let score = 0;
+      if (g > 0) { why.push(`최근 실거래 중앙값보다 ${won(g)} 낮습니다.`); score += (30 * g) / it.market.median; }
+      if (fc && !fc.few && !fc.odd.length) {
+        if (fc.early) { skip("평균 낙찰가보다 최저가가 아직 높음"); continue; }
+        why.push(`${fc.area} ${it.type} 평균 낙찰가율로 보면 약 ${won(fc.mean)}인데 최저가는 ${won(it.min)}입니다.`);
+        score += 20 * (1 - it.min / fc.mean);
+      }
+      if (r !== null && r < 1 && !why.length) { why.push(`감정가의 ${Math.round(r * 100)}%까지 내려왔습니다.`); score += 5 * (1 - r); }
+      if (!it.flags.length) { why.push(it.src === "court" && !it.rights ? "목록에 위험 표시가 없습니다. 권리는 아직 확인 전입니다." : "찾은 위험 신호가 없습니다."); score += 4; }
+      else score -= it.flags.length;
+      kept.push({ id: it.id, why, score });
+    }
+    kept.sort((a, b) => b.score - a.score);
+    return { picks: kept.slice(0, limit), kept: kept.length, skipped: Object.entries(out).sort((a, b) => b[1] - a[1]) };
+  }
+
+  // ── 비서: 관심 물건 쫓아가기 ──
+  const trace = (it) => ({ name: it.name, src: it.src, min: it.min, end: it.end, codes: it.flags.map((f) => f.code) });
+  // before 는 지난번 기록 {id: trace}. 목록에서 사라진 물건도 이름을 들어 알린다
+  function follow(before, ids, byId, caps, now) {
+    const events = [], next = {};
+    for (const id of ids) {
+      const old = before[id], it = byId.get(id);
+      if (!it) {
+        if (!old) continue;
+        next[id] = { ...old, gone: true };
+        if (!old.gone) events.push({ id, name: old.name, kind: daysLeft(old.end, now) < 0 ? "ended" : "vanished" });
+        continue;
+      }
+      next[id] = trace(it);
+      if (!old) continue;
+      const add = (kind, more) => events.push({ id, name: it.name, kind, ...more });
+      if (old.gone) add("back");
+      if (it.end !== old.end) add("date", { from: old.end, to: it.end });
+      if (it.min !== old.min) add(it.min < old.min ? "drop" : "rise", { from: old.min, to: it.min });
+      if (caps[id] && it.min <= caps[id] && old.min > caps[id]) add("cap", { to: it.min, cap: caps[id] });
+      const fresh = it.flags.filter((f) => !(old.codes || []).includes(f.code));
+      if (fresh.length) add("risk", { titles: fresh.map((f) => f.title) });
+    }
+    return { events, next };
+  }
+  // 지금 할 일 하나만 고른다. 서류 공개 시점은 법원경매정보 안내를 따른다 (명세서 1주 전, 현황조사서와 감정평가서 2주 전)
+  function nextStep(it, { cap = 0, done = [], stats = null } = {}, now) {
+    const d = daysLeft(it.end, now), court = it.src === "court", rounds = cap ? roundsTo(it, cap, stats) : 0;
+    if (rounds) return { key: "wait", text: `지금은 기다리세요. ${rounds}번 더 유찰되면 내 상한 안으로 들어옵니다.` };
+    if (d <= 1) return { key: "check", text: court ? "오늘 취하나 변경이 없는지 법원경매정보에서 다시 확인하세요." : "온비드에서 마감 시각과 보증금 계좌를 다시 확인하세요." };
+    if (court && !it.rights) return d <= 7 ? { key: "rights", text: "매각물건명세서가 공개되는 때입니다. 권리와 임차인을 확인하세요." } : { key: "registry", text: "등기부를 열람해 말소기준권리부터 확인하세요. 명세서는 1주 전부터 볼 수 있습니다." };
+    if (!cap) return { key: "cap", text: "넘지 말아야 할 입찰가를 정하고 저장하세요." };
+    if (!done.includes(2)) return { key: "visit", text: "현장에 가서 누가 사는지, 관리비가 밀렸는지 확인하세요." };
+    return { key: "ready", text: court ? "신분증, 도장, 입찰보증금을 준비하세요." : "인증서와 입찰보증금을 준비하세요." };
+  }
+  const docDates = (it) => ({ spec: plusDays(it.end, -7), survey: plusDays(it.end, -14) });
+
   // ── 권리 순서와 예상 배당 (법원경매) ──
   // 간이 계산이다. 세금의 법정기일, 임금, 가압류 안분은 반영하지 않는다.
   const BASE_RIGHTS = /근저당|저당|가압류|압류|담보가등기|경매개시/;
@@ -536,6 +631,6 @@
     return { flags, todo, takeover };
   }
 
-  return { smallRule, taxRate, sensitivity, judge, JUDGE_LABEL, rankRisk, scanNotice, diffRights, toCsv, eviction, realPrice, analyzeRights, distribute, enrich, parseRegistry, SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
+  return { forecast, roundsTo, shortlist, follow, trace, nextStep, docDates, dropRate, smallRule, taxRate, sensitivity, judge, JUDGE_LABEL, rankRisk, scanNotice, diffRights, toCsv, eviction, realPrice, analyzeRights, distribute, enrich, parseRegistry, SIDO_KEYS: Object.keys(SIDO), inSido, FILTERS, applyFilters, describe, validItem, won, signedWon, daysLeft, dday, ratio, gap, riskLevel, RISK_LABEL, parseMoney, parseQuery, matches, SORTS,
     today, shiftMonth, monthWeeks, groupByEnd, checkMission, bidCeiling, checkManual, HOUSING };
 });

@@ -6,6 +6,15 @@ import pytest
 
 from modules.auction import court_notice as cn
 
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """시험이 실제 법원 사이트에 접속하는 일이 없게 연결 자체를 막는다."""
+    def refuse(*a, **k):
+        raise AssertionError("시험 중에는 접속할 수 없습니다")
+    monkeypatch.setattr("socket.socket.connect", refuse)
+    monkeypatch.setattr("socket.create_connection", refuse)
+
 NOW = datetime(2026, 12, 23, 7, 0, tzinfo=cn.KST)
 
 
@@ -102,3 +111,43 @@ def test_tidy_notes_price_above_appraisal_once():
     assert cn.tidy(_rec(min=100_001_000))["unknowns"] == []
     odd = cn.tidy(_rec(min=110_000_000))
     assert len(odd["unknowns"]) == 1 and cn.tidy(odd) == odd
+
+
+def test_changes_between_days():
+    now = datetime(2026, 12, 25, 4, 10, tzinfo=cn.KST)
+    old = {"a": [100, "2026-12-30T10:00", 0], "b": [100, "2026-12-24T10:00", 0], "c": [100, "2026-12-30T10:00", 0]}
+    new = [{"id": "a", "min": 70, "end": "2027-01-30T10:00"}, {"id": "d", "min": 1, "end": "2027-01-02T10:00"}]
+    diff = cn.changes(old, new, now)
+    assert diff == {"new": ["d"], "price": [["a", 100, 70]], "date": [["a", "2026-12-30T10:00", "2027-01-30T10:00"]],
+                    "gone": ["c"], "ended": 1}
+
+
+def test_drop_rates_need_clear_majority():
+    rec = lambda org, fail, price: {"org": org, "fail": fail, "min": price, "appraisal": 1000}  # noqa: E731
+    clear = [rec("가 1계", 2, 490)] * 30
+    mixed = [rec("나 1계", 1, 700)] * 15 + [rec("나 1계", 1, 800)] * 15
+    assert cn.drop_rates(clear + mixed) == {"가": 0.3}
+
+
+def test_daily_trial_stops_after_block(tmp_path, monkeypatch):
+    from scripts import collect_court as cc
+    monkeypatch.setattr(cc, "OUT", tmp_path)
+    monkeypatch.setattr(cc, "BLOCKED", tmp_path / "BLOCKED")
+    calls = []
+
+    def blocked(*a, **k):
+        calls.append(1)
+        raise cc.cn.CourtBlocked("막힘", ([], {"requests": 1}))
+    monkeypatch.setattr(cc.cn, "collect", blocked)
+    monkeypatch.setattr(cc.sys, "argv", ["x", "--daily"])
+    assert cc.main() == 1 and cc.main() == 1
+    assert calls == [1] and not (tmp_path / "all.json").exists()
+
+
+def test_daily_trial_ends_after_seven_days(tmp_path, monkeypatch):
+    from scripts import collect_court as cc
+    monkeypatch.setattr(cc, "OUT", tmp_path)
+    monkeypatch.setattr(cc, "BLOCKED", tmp_path / "BLOCKED")
+    monkeypatch.setattr(cc.cn, "collect", lambda *a, **k: ([], {"requests": 0, "expected": 0}))
+    days = [cc.daily(datetime(2026, 12, 24 + n, 4, 10, tzinfo=cn.KST)) for n in range(8)]
+    assert days == [0] * 7 + [1]

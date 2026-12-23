@@ -250,3 +250,50 @@ test("통합특별시 주소는 광주와 전남으로 나뉜다", () => {
   assert.ok(C.inSido(at("북구"), "광주") && !C.inSido(at("북구"), "전남"));
   assert.ok(C.inSido(at("여수시"), "전남") && !C.inSido(at("여수시"), "광주"));
 });
+
+const STATS = { drop: { "수원지방법원": 0.3 }, sido: {
+  전국: { 아파트: { tried: 1000, sold: 300, appraisal: 100, price: 84 }, 상가: { tried: 90, sold: 10, appraisal: 100, price: 40 } },
+  경기도: { 아파트: { tried: 200, sold: 100, appraisal: 100, price: 90 }, 빌라: { tried: 30, sold: 5, appraisal: 100, price: 50 } } } };
+const lot = (x = {}) => ({ id: "x", src: "court", name: "가", type: "아파트", sido: "경기도", sigungu: "수원시", org: "수원지방법원 1계", appraisal: 1e9, min: 7e8, fail: 1, end: "2027-01-20T10:00", flags: [], share: false, ...x });
+
+test("예상 낙찰가는 통계가 충분할 때만", () => {
+  const f = C.forecast(lot(), STATS);
+  assert.deepEqual([f.mean, f.area, f.early, f.next.min, f.next.from], [9e8, "경기도", false, 49e7, "2027-02-17"]);
+  assert.equal(C.forecast(lot({ sido: "제주특별자치도" }), STATS).area, "전국");
+  assert.equal(C.forecast(lot({ type: "상가" }), STATS).few, true);
+  assert.equal(C.forecast(lot({ min: 1e9, fail: 0 }), STATS).early, true);
+  assert.equal(C.forecast(lot({ src: "onbid" }), STATS), null);
+  assert.equal(C.forecast(lot(), null), null);
+});
+
+test("내 상한까지 남은 유찰 횟수", () => {
+  assert.equal(C.roundsTo(lot(), 7e8, STATS), 0);
+  assert.equal(C.roundsTo(lot(), 5e8, STATS), 1);
+  assert.equal(C.roundsTo(lot(), 4.8e8, STATS), 2);
+  assert.equal(C.roundsTo(lot({ fail: 0, org: "모르는법원 1계" }), 5e8, STATS), null);
+});
+
+test("후보 고르기는 뺀 이유를 함께 센다", () => {
+  const high = [{ code: "lien", level: "high", title: "유치권" }];
+  const r = C.shortlist([lot({ id: "a" }), lot({ id: "b", min: 5e8, fail: 2 }), lot({ id: "c", flags: high }), lot({ id: "d", share: true }), lot({ id: "e", min: 1e9, fail: 0 }), lot({ id: "f", end: "2026-12-24T10:00" })], STATS, NOW2);
+  assert.deepEqual(r.picks.map((p) => p.id), ["b", "a"]);
+  assert.equal(r.skipped.reduce((s, [, n]) => s + n, 0) + r.kept, 6);
+  assert.ok(r.picks.every((p) => p.why.length));
+});
+
+test("관심 물건 변화", () => {
+  const was = { a: C.trace(lot({ min: 1e9 })), b: C.trace(lot({ name: "나" })), c: C.trace(lot({ name: "다", end: "2026-12-20T10:00" })) };
+  const by = new Map([["a", lot({ end: "2027-02-20T10:00" })]]);
+  const r = C.follow(was, ["a", "b", "c"], by, { a: 7.5e8 }, NOW2);
+  assert.deepEqual(r.events.map((e) => e.id + e.kind), ["adate", "adrop", "acap", "bvanished", "cended"]);
+  assert.equal(C.follow(r.next, ["a", "b", "c"], by, { a: 7.5e8 }, NOW2).events.length, 0);
+});
+
+test("다음 할 일은 하나", () => {
+  assert.equal(C.nextStep(lot(), { cap: 5e8, stats: STATS }, NOW2).key, "wait");
+  assert.equal(C.nextStep(lot(), {}, NOW2).key, "registry");
+  assert.equal(C.nextStep(lot({ end: "2026-12-28T10:00" }), {}, NOW2).key, "rights");
+  assert.equal(C.nextStep(lot({ rights: [] }), {}, NOW2).key, "cap");
+  assert.equal(C.nextStep(lot({ rights: [] }), { cap: 8e8 }, NOW2).key, "visit");
+  assert.equal(C.nextStep(lot({ end: "2026-12-24T10:00" }), {}, NOW2).key, "check");
+});

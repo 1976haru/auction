@@ -160,6 +160,93 @@ def collect(courts: dict[str, str], *, now: datetime | None = None, session=None
     return result()
 
 
+SITE = "https://www.courtauction.go.kr/pgj"
+# 통계 표의 구분 번호 → 앱의 물건 종류. 겸용과 소계는 섞지 않는다
+_STAT_TYPES = {"0": "아파트", "222222": "빌라", "111111": "단독주택", "555": "오피스텔", "5555": "상가", "333333": "토지", "666666": "기타"}
+
+
+def fetch_stats(period: tuple[str, str], *, session=None, sleep=time.sleep) -> dict:
+    """법원이 집계해 공개하는 용도별 매각통계(1년)를 전국과 시도별로 읽는다. 스무 번 남짓 요청한다."""
+    session = session or requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
+
+    def post(path: str, body: dict) -> dict:
+        try:
+            r = session.post(SITE + path, json=body, timeout=30, allow_redirects=False)
+            data = r.json().get("data") if r.status_code == 200 else None
+        except (requests.RequestException, ValueError, AttributeError) as e:
+            raise CourtBlocked(f"통계 응답을 읽지 못함 ({type(e).__name__})") from e
+        if not isinstance(data, dict):
+            raise CourtBlocked(f"통계가 정상 응답이 아님 (HTTP {r.status_code})")
+        return data
+
+    def table(code: str) -> dict:
+        data = post("/pgj164/selectRletCortDspslStats.on", {"dma_search": {
+            "searchType": "02" if code else "01", "cortOfcCd": "", "adongSdCd": code, "adongSggCd": "",
+            "startDate": period[0], "endDate": period[1]}})
+        return {_STAT_TYPES[k]: {"tried": int(r["auctnNum"] or 0), "sold": int(r["dspslNum"] or 0),
+                                 "appraisal": int(r["aeeEvlGrsAmt"] or 0), "price": int(r["dspslGrsAmt"] or 0)}
+                for r in data.get("rletCortDspslStats") or [] if (k := str(r.get("lclAuctnGdsUsgCd"))) in _STAT_TYPES}
+
+    out = {"전국": table("")}
+    sleep(random.uniform(*WAIT))
+    names = post("/pgjComm/selectAdong.on", {"dma_aDong_search": {"ty": "1", "adongSdCd": ""}})
+    rows = next((v for v in names.values() if isinstance(v, list) and v), [])
+    for row in rows:
+        code = next((str(v) for v in row.values() if re.fullmatch(r"\d{2}", str(v))), "")
+        name = next((str(v) for v in row.values() if re.search(r"[시도]$", str(v))), "")
+        if not code or not name:
+            continue
+        sleep(random.uniform(*WAIT))
+        key = _SIDO.get(name, name)
+        # 옛 이름과 새 이름으로 나뉜 지역은 더한다
+        for kind, new in table(code).items():
+            old = out.setdefault(key, {}).setdefault(kind, dict.fromkeys(new, 0))
+            for k, v in new.items():
+                old[k] += v
+    return out
+
+
+def drop_rates(items: list[dict]) -> dict[str, float]:
+    """법원마다 한 번 유찰될 때 최저가가 내려가는 비율. 절반 넘게 한 값으로 모일 때만 적는다."""
+    seen: dict[str, list[float]] = {}
+    for i in items:
+        if i["fail"] and 0 < i["min"] < i["appraisal"]:
+            seen.setdefault(court_of(i), []).append(round(1 - (i["min"] / i["appraisal"]) ** (1 / i["fail"]), 2))
+    out = {}
+    for name, rates in seen.items():
+        best = max(set(rates), key=rates.count)
+        if len(rates) >= 20 and rates.count(best) > len(rates) / 2:
+            out[name] = best
+    return out
+
+
+def court_of(rec: dict) -> str:
+    return rec["org"].split(" ")[0]
+
+
+def changes(before: dict[str, list], items: list[dict], now: datetime) -> dict:
+    """어제와 오늘 목록을 비교한다. before 는 {id: [최저가, 매각기일, 유찰]}"""
+    today, out = now.strftime("%Y-%m-%dT%H:%M"), {"new": [], "price": [], "date": [], "gone": [], "ended": 0}
+    live = {i["id"]: i for i in items}
+    for i in items:
+        old = before.get(i["id"])
+        if old is None:
+            out["new"].append(i["id"])
+            continue
+        if old[0] != i["min"]:
+            out["price"].append([i["id"], old[0], i["min"]])
+        if old[1] != i["end"]:
+            out["date"].append([i["id"], old[1], i["end"]])
+    for key, old in before.items():
+        if key not in live:
+            if old[1] < today:
+                out["ended"] += 1
+            else:  # 기일 전에 목록에서 빠졌다. 취하나 변경일 수 있다
+                out["gone"].append(key)
+    return out
+
+
 def _past(row: dict, now: datetime) -> bool:
     """받는 시각에 이미 입찰이 끝난 물건. 빠진 건수를 설명하려고 따로 센다."""
     return _s(row, "maeGiil") + (_s(row, "maeHh1").zfill(4) if _s(row, "maeHh1") else "1000") < now.strftime("%Y%m%d%H%M")
