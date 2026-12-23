@@ -189,3 +189,58 @@ test("목록만 받은 법원 물건은 권리 확인 전으로 표시", () => {
   assert.equal(C.eviction(it).label, "확인 필요");
   assert.equal(C.riskLevel({ src: "onbid", flags: [] }), "none");
 });
+
+const NOW2 = new Date("2026-12-23T00:00:00+09:00");
+const caseOf = (tenant, extra = {}) => ({ src: "court", type: "아파트", sido: "경기도", sigungu: "수원시", cost: 0, min: 4e8, flags: [], unknowns: [],
+  rights: [{ date: "2020-09-01", type: "근저당권", amount: 24e7 }, { date: "2025-01-08", type: "임의경매개시결정", amount: 0 }],
+  tenants: [{ name: "임차인", moveIn: "2020-05-29", fixed: "2020-05-29", deposit: 25e7, claim: true, ...tenant }], ...extra });
+
+test("취득세율", () => {
+  assert.equal(C.taxRate(6e8, "home").toFixed(2), "1.10");
+  assert.equal(C.taxRate(7.5e8, "home").toFixed(2), "2.20");
+  assert.equal(C.taxRate(9.1e8, "bighome").toFixed(2), "3.50");
+  assert.equal(C.taxRate(1e8, "other"), 4.6);
+  assert.equal(C.taxRate(1e8, "farm"), 3.4);
+});
+
+test("목표 수익률과 민감도", () => {
+  const p = { sale: 8e8, rate: 10, taxKind: "home", sellRate: 0.5, ltv: 60, interest: 5, months: 6, repair: 5e6 };
+  const r = C.bidCeiling(p), cost = 8e8 * 0.995 - r.profitAt(r.max), next = 8e8 * 0.995 - r.profitAt(r.max + 10000);
+  assert.ok(r.profitAt(r.max) >= cost * 0.1 && r.profitAt(r.max + 10000) < next * 0.1);
+  assert.equal(r.rate, C.taxRate(r.max, "home"));
+  const t = C.sensitivity(p);
+  assert.equal(t[0].cells[0].max, r.max);
+  assert.ok(t[2].cells[2].max < t[1].cells[1].max && t[1].cells[1].max < r.max);
+});
+
+test("배당요구 종기와 판정", () => {
+  const by = { claimBy: "2025-04-01" };
+  assert.equal(C.judge(caseOf({ claimDate: "2025-03-01" }, by), 4e8, NOW2).state, "clear");
+  const late = C.judge(caseOf({ claimDate: "2025-04-02" }, by), 4e8, NOW2);
+  assert.deepEqual([late.state, late.takeover], ["take", 25e7]);
+  assert.equal(C.judge(caseOf({ claim: null }), 4e8, NOW2).state, "unknown");
+  assert.equal(C.judge(caseOf({ moveIn: "0201-02-24" }), 4e8, NOW2).state, "unknown");
+  assert.equal(C.judge(caseOf({ moveIn: "" }), 4e8, NOW2).state, "unknown");
+  assert.equal(C.judge({ ...caseOf({}), rights: undefined }, 4e8, NOW2).state, "unknown");
+  assert.ok(C.analyzeRights(caseOf({}).rights, []).rights.every((r) => r.why));
+});
+
+test("명세서 글에서 주의할 말 찾기", () => {
+  const r = C.scanNotice("유치권 신고 있으나 성립 여부는 알 수 없음. 법정지상권 없음. 대지권 미등기이며 위반건축물임. 미납 관리비 있음");
+  assert.deepEqual(r.flags.map((f) => f.code), ["lien", "landright", "illegal", "fee"]);
+  assert.deepEqual(r.none, ["법정지상권"]);
+  assert.equal(C.scanNotice("").flags.length, 0);
+});
+
+test("등기부 앞뒤 비교와 표 저장", () => {
+  const a = { type: "근저당권", date: "2020-09-01", amount: 1 }, b = { type: "가압류", date: "2023-05-19", amount: 2 };
+  const d = C.diffRights([a], [a, a, b]);
+  assert.deepEqual([d.added.length, d.removed.length], [2, 0]);
+  assert.equal(C.toCsv([["a,b", 1, "=1+1", null]]), '"a,b",1,\'=1+1,');
+});
+
+test("위험 순위는 확인된 물건만", () => {
+  const ok = { ...C.enrich(caseOf({})), id: "a" }, bad = { ...C.enrich(caseOf({ claim: false })), id: "b" }, raw = { ...caseOf({}), id: "c", rights: undefined };
+  const r = C.rankRisk([bad, raw, ok], NOW2);
+  assert.deepEqual([r.get("a"), r.get("b"), r.get("c")], [1, 2, null]);
+});

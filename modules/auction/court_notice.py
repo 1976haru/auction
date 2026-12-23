@@ -33,9 +33,27 @@ SEOUL = {
     "B000212": "서울남부지방법원", "B000213": "서울북부지방법원",
 }
 
+# 서울을 뺀 나머지 법원 (사이트의 법원 선택 목록)
+OTHERS = dict(pair.split(":") for pair in (
+    "B000214:의정부지방법원 B214807:고양지원 B214804:남양주지원 B000240:인천지방법원 B000241:부천지원 "
+    "B000250:수원지방법원 B000251:성남지원 B000252:여주지원 B000253:평택지원 B250826:안산지원 B000254:안양지원 "
+    "B000260:춘천지방법원 B000261:강릉지원 B000262:원주지원 B000263:속초지원 B000264:영월지원 "
+    "B000270:청주지방법원 B000271:충주지원 B000272:제천지원 B000273:영동지원 "
+    "B000280:대전지방법원 B000281:홍성지원 B000282:논산지원 B000283:천안지원 B000284:공주지원 B000285:서산지원 "
+    "B000310:대구지방법원 B000311:안동지원 B000312:경주지원 B000313:김천지원 B000314:상주지원 B000315:의성지원 "
+    "B000316:영덕지원 B000317:포항지원 B000320:대구서부지원 "
+    "B000410:부산지방법원 B000412:부산동부지원 B000414:부산서부지원 B000411:울산지방법원 "
+    "B000420:창원지방법원 B000431:마산지원 B000421:진주지원 B000422:통영지원 B000423:밀양지원 B000424:거창지원 "
+    "B000510:광주지방법원 B000511:목포지원 B000512:장흥지원 B000513:순천지원 B000514:해남지원 "
+    "B000520:전주지방법원 B000521:군산지원 B000522:정읍지원 B000523:남원지원 B000530:제주지방법원").split())
+
 
 class CourtBlocked(RuntimeError):
     """사이트가 거절했다. 다시 시도하지 말고 사람이 확인해야 한다."""
+
+    def __init__(self, msg: str, partial: tuple[list[dict], dict] | None = None):
+        super().__init__(msg)
+        self.partial = partial or ([], {})
 
 
 # 검색 화면의 '매각특수조건' 값과 이름
@@ -100,7 +118,7 @@ def fetch_page(session, court: str, page: int, start: str, end: str) -> tuple[li
 
 
 def collect(courts: dict[str, str], *, now: datetime | None = None, session=None, sleep=time.sleep,
-            progress=lambda msg: None) -> tuple[list[dict], dict]:
+            progress=lambda msg: None, limit: int = MAX_REQUESTS) -> tuple[list[dict], dict]:
     """법원별 목록을 끝까지 읽어 앱 레코드로 돌려준다. 거절되면 CourtBlocked."""
     now = now or datetime.now(KST)
     start, end = (d.strftime("%Y%m%d") for d in (now, now + timedelta(days=14)))
@@ -110,14 +128,23 @@ def collect(courts: dict[str, str], *, now: datetime | None = None, session=None
         session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
     groups: dict[str, list[dict]] = {}
     calls, expected, seen = 0, 0, 0
+
+    def result() -> tuple[list[dict], dict]:
+        items = [rec for g in groups.values() if (rec := to_record(g, now))]
+        items.sort(key=lambda r: (r["end"], r["id"]))
+        return items, {"requests": calls, "rows": seen, "groups": len(groups), "expected": expected}
+
     for code, name in courts.items():
         page, total = 1, 1
         while (page - 1) * PAGE_SIZE < total:
-            if calls >= MAX_REQUESTS:
-                raise CourtBlocked(f"요청 한도 {MAX_REQUESTS}회를 넘어 멈춤")
+            if calls >= limit:
+                raise CourtBlocked(f"요청 한도 {limit}회를 넘어 멈춤", result())
             if calls:
                 sleep(random.uniform(*WAIT))
-            rows, info = fetch_page(session, code, page, start, end)
+            try:
+                rows, info = fetch_page(session, code, page, start, end)
+            except CourtBlocked as e:
+                raise CourtBlocked(f"{name} {page}쪽: {e}", result()) from e
             calls += 1
             total = int(info.get("totalCnt") or 0)
             if page == 1:
@@ -129,9 +156,7 @@ def collect(courts: dict[str, str], *, now: datetime | None = None, session=None
             if not rows:
                 break
             page += 1
-    items = [rec for g in groups.values() if (rec := to_record(g, now))]
-    items.sort(key=lambda r: (r["end"], r["id"]))
-    return items, {"requests": calls, "rows": seen, "groups": len(groups), "expected": expected}
+    return result()
 
 
 def _won(v) -> int:

@@ -6,7 +6,7 @@
   --tab-h: 60px; --ad-h: 0px; --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: light dark;
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --bg: #12181a; --panel: #1b2326; --ink: #e9eeec; --sub: #a3b0b3; --line: #2e393c;
     --accent: #63c7b2; --accent-ink: #0b2420; --accent-soft: #1d3934;
@@ -154,3 +154,8 @@ textarea { font: inherit; font-size: 15px; color: var(--ink); width: 100%; paddi
 .large main, .large .tabs { zoom: 1.18; } .large .tabs { height: calc(var(--tab-h) / 1.18 + var(--safe-b)); }
 .guide { display: flex; flex-direction: column; margin-top: 18px; color: inherit; text-decoration: none; background: var(--accent-soft); border: 0; } .guide b { font-size: 18px; }
 .steps { list-style: none; counter-reset: s; padding: 0; display: grid; gap: 12px; } .steps li { counter-increment: s; } .steps h2 { margin: 0 0 6px; } .steps h2::before { content: counter(s) ". "; color: var(--accent); }
+.verdict { border-radius: 14px; padding: 16px; margin: 14px 0; background: var(--accent-soft); } .verdict.take { background: var(--danger-soft); } .verdict.take .big { color: var(--danger); } .verdict.unknown { background: var(--panel); border: 1.5px dashed var(--warn); } .verdict.unknown .big { color: var(--warn); } .verdict .big { font-size: 24px; } .verdict h3 { margin: 12px 0 4px; } .verdict p { margin: 0; }
+.why { grid-column: 1 / -1; font-size: 14px; color: var(--sub); line-height: 1.45; } .rights .stay { box-shadow: inset 4px 0 0 var(--danger); }
+.actions .full { grid-column: 1 / -1; } [hidden] { display: none !important; } .sens { margin-bottom: 16px; padding: 4px 16px; } .sens td { white-space: nowrap; font-size: 14px; } .sens thead th { font-size: 13px; } form .grid > *, form .grid input, form .grid select { min-width: 0; } .list + .note, .facts + .note, .todo + .note, .scroll + .note, .panel + .note { margin-top: 10px; } .sens tbody th { padding: 9px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tenant { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 10px; min-width: 0; } .tenant legend { font-weight: 650; padding: 0 6px; }
+@media print { .tabs, .toast, .noprint, #banner, header { display: none !important; } body, main { background: #fff; padding: 0; margin: 0; } #paper, #paper :is(p, li, dt, dd, td, th, span, b, h3) { font-size: 12px; } #paper h1 { font-size: 20px; } #paper h2 { font-size: 14px; margin: 12px 0 4px; break-after: avoid; } #paper .big { font-size: 17px; } #paper .rights li, #paper .dist :is(td, th) { padding: 5px 8px; } #paper .facts { gap: 3px 16px; } #paper li, #paper tr, .verdict { break-inside: avoid; } }

@@ -1,6 +1,9 @@
 // 안드로이드 전용 기능. 웹 화면(docs/app/app.js)은 window.NativeApp 이 있을 때만 호출한다.
 import { AdMob, BannerAdPluginEvents, BannerAdPosition, BannerAdSize } from "@capacitor-community/admob";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import { registerPlugin } from "@capacitor/core";
+
+const Paper = registerPlugin("Paper");
 
 const TAB_HEIGHT = 60;
 const DAILY_ID = 1;
@@ -72,22 +75,30 @@ async function allowed() {
 window.NativeApp = {
   setAds(on) { wantAds = !!on; applyAds(); },
 
-  // 마감 하루 전 같은 시각에 알림. 하루가 안 남았으면 예약하지 않는다
-  async remind(it) {
+  // 고른 시점마다 알림을 하나씩 예약한다. 이미 지난 시점은 건너뛴다
+  async remind(it, hours) {
     try {
-      const at = new Date(new Date(`${it.end}:00+09:00`).getTime() - 24 * 3600e3);
-      if (at <= new Date() || !(await allowed())) return false;
+      await this.unremind(it.id);
+      const end = new Date(`${it.end}:00+09:00`).getTime();
+      const list = hours.map((h) => ({ h, at: new Date(end - h * 3600e3) })).filter(({ at }) => at > new Date());
+      if (!list.length || !(await allowed())) return false;
       await LocalNotifications.schedule({
-        notifications: [{
-          id: noticeId(it.id), title: "내일 입찰이 마감됩니다", body: it.name,
-          schedule: { at }, extra: { hash: `#/item/${encodeURIComponent(it.id)}` },
-        }],
+        notifications: list.map(({ h, at }) => ({
+          id: noticeId(`${it.id}|${h}`), title: h >= 24 ? `입찰이 ${h / 24}일 남았습니다` : `입찰이 ${h}시간 남았습니다`, body: it.name,
+          schedule: { at }, extra: { hash: `#/item/${encodeURIComponent(it.id)}`, item: it.id },
+        })),
       });
       return true;
     } catch (e) { console.warn("remind", e); return false; }
   },
   async unremind(id) {
-    try { await LocalNotifications.cancel({ notifications: [{ id: noticeId(id) }] }); } catch (e) { console.warn(e); }
+    try {
+      const mine = (await LocalNotifications.getPending()).notifications.filter((n) => n.extra?.item === id || n.id === noticeId(id));
+      if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) });
+    } catch (e) { console.warn(e); }
+  },
+  async print() {
+    try { await Paper.print(); return true; } catch (e) { console.warn("print", e); return false; }
   },
   async setDaily(on) {
     try {
