@@ -1,0 +1,66 @@
+name: Haru public data refresh
+on:
+  schedule:
+    - cron: '12,42 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: haru-public-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == '1976haru/auction' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    steps:
+      - name: Advance and verify the public refresh
+        shell: bash
+        env:
+          HARU_SYNC_TICK: ${{ secrets.HARU_SYNC_TICK }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          http = urllib.request.build_opener(NoRedirect())
+          base = "https://haru-auction-beta.maltedcastle512.chatgpt.site/api/onbid-sync"
+          token = os.environ.pop("HARU_SYNC_TICK", "")
+          if not token:
+              raise SystemExit("Refresh credential missing")
+          def call(post):
+              headers = {"Cache-Control":"no-cache", "Accept":"application/json"}
+              if post:
+                  headers["Authorization"] = "Bearer " + token
+              request = urllib.request.Request(base, b"" if post else None, headers)
+              with http.open(request, timeout=68) as response:
+                  return json.load(response)
+          failures = 0
+          for step in range(120):
+              try:
+                  state = call(True)
+                  failures = 0
+              except (OSError,ValueError) as ex:
+                  failures += 1
+                  if getattr(ex, "code", 0) in (401,403) or failures >= 5:
+                      raise SystemExit("Refresh endpoint unavailable")
+                  time.sleep(16)
+                  continue
+              if state.get("busy"):
+                  time.sleep(6)
+                  continue
+              print("phase",state.get("phase") or "end","group",state.get("group"),"page",state.get("page"),"attempts",state.get("requests"),state.get("retry",""),flush=True)
+              if state.get("done"):
+                  saved = call(False).get("timer") or {}
+                  if not saved.get("last") or saved["last"] < state["last"]:
+                      raise SystemExit("Missing refresh checkpoint")
+                  print("Last verified rounds",saved.get("latestRounds"),"notice rounds",saved.get("latestNotices"))
+                  if state.get("failure") or not saved.get("roundsAt") or not saved.get("noticesAt"):
+                      raise SystemExit("Unfinished refresh: "+str(state.get("failure") or "pending"))
+                  break
+              time.sleep(5 if state.get("retry") else 2)
+          else:
+              raise SystemExit("Refresh step limit exceeded")
+          PY
