@@ -18,6 +18,7 @@ jobs:
       - name: Advance and verify the public refresh
         shell: bash
         env:
+          HARU_TRIGGER: ${{ github.event_name }}
           HARU_SYNC_TICK: ${{ secrets.HARU_SYNC_TICK }}
         run: |
           python3 - <<'PY'
@@ -33,6 +34,7 @@ jobs:
           def call(post):
               headers = {"Cache-Control":"no-cache", "Accept":"application/json", "User-Agent":"HaruAuction/1.0 (scheduled sync)"}
               if post:
+                  headers["X-Haru-Trigger"] = os.environ["HARU_TRIGGER"]
                   headers["Authorization"] = "Bearer " + token
               request = urllib.request.Request(base, b"" if post else None, headers)
               with http.open(request, timeout=68) as response:
