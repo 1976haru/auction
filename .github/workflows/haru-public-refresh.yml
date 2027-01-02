@@ -53,10 +53,15 @@ jobs:
                   continue
               print("phase",state.get("phase") or "end","group",state.get("group"),"page",state.get("page"),"attempts",state.get("requests"),state.get("retry",""),flush=True)
               if state.get("done"):
-                  saved = call(False).get("timer") or {}
+                  checkpoint = call(False)
+                  saved = checkpoint.get("timer") or {}
+                  monitor = checkpoint.get("monitor") or {}
                   if not saved.get("last") or saved["last"] < state["last"]:
                       raise SystemExit("Missing refresh checkpoint")
                   print("Last verified rounds",saved.get("latestRounds"),"notice rounds",saved.get("latestNotices"))
+                  if not monitor.get("at") or monitor.get("stale") or monitor.get("status") in ("disconnected","error","long"):
+                      raise SystemExit("Check the public court delivery diagnostics")
+                  print("Receipt monitor", monitor["status"], "checks in last 24 h", monitor.get("samples"))
                   if state.get("failure") or not saved.get("roundsAt") or not saved.get("noticesAt"):
                       raise SystemExit("Unfinished refresh: "+str(state.get("failure") or "pending"))
                   break
