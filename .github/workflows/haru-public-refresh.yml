@@ -31,7 +31,7 @@ jobs:
           if not token:
               raise SystemExit("Refresh credential missing")
           def call(post):
-              headers = {"Cache-Control":"no-cache", "Accept":"application/json"}
+              headers = {"Cache-Control":"no-cache", "Accept":"application/json", "User-Agent":"HaruAuction/1.0 (scheduled sync)"}
               if post:
                   headers["Authorization"] = "Bearer " + token
               request = urllib.request.Request(base, b"" if post else None, headers)
@@ -45,7 +45,7 @@ jobs:
               except (OSError,ValueError) as ex:
                   failures += 1
                   if getattr(ex, "code", 0) in (401,403) or failures >= 5:
-                      raise SystemExit("Refresh endpoint unavailable")
+                      raise SystemExit("Refresh endpoint unavailable (HTTP %s)" % getattr(ex, "code", "unknown"))
                   time.sleep(16)
                   continue
               if state.get("busy"):
